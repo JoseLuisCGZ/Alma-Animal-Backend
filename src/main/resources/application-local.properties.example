@@ -1,0 +1,13 @@
+# Copiar a application-local.properties en la raiz del proyecto.
+# No subir el archivo privado a GitHub.
+server.address=127.0.0.1
+spring.datasource.url=jdbc:mysql://localhost:3306/alma_animal?serverTimezone=America/Santiago
+spring.datasource.username=alma_animal_app
+spring.datasource.password=REEMPLAZAR_PASSWORD_MYSQL
+app.jwt.secret=REEMPLAZAR_CLAVE_JWT_ALEATORIA
+app.jwt.expiration-minutes=120
+app.cors.allowed-origins=http://localhost:5173
+app.seed.enabled=false
+app.seed.password=
+app.orders.local-test-enabled=false
+GOOGLE_CLIENT_ID=

@@ -1,0 +1,38 @@
+package com.almaanimal.api.model;
+
+import jakarta.persistence.*;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "descuentos")
+public class Descuento {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    @Column(nullable = false, unique = true, length = 20)
+    private String codigo;
+    @Column(nullable = false)
+    private Integer porcentaje;
+    @Column(nullable = false)
+    private boolean activo = true;
+    @Column(name = "fecha_inicio")
+    private LocalDateTime fechaInicio;
+    @Column(name = "fecha_fin")
+    private LocalDateTime fechaFin;
+
+    public Long getId() { return id; }
+    public String getCodigo() { return codigo; }
+    public void setCodigo(String codigo) { this.codigo = codigo; }
+    public Integer getPorcentaje() { return porcentaje; }
+    public void setPorcentaje(Integer porcentaje) { this.porcentaje = porcentaje; }
+    public boolean isActivo() { return activo; }
+    public void setActivo(boolean activo) { this.activo = activo; }
+    public LocalDateTime getFechaInicio() { return fechaInicio; }
+    public void setFechaInicio(LocalDateTime fechaInicio) { this.fechaInicio = fechaInicio; }
+    public LocalDateTime getFechaFin() { return fechaFin; }
+    public void setFechaFin(LocalDateTime fechaFin) { this.fechaFin = fechaFin; }
+
+    public boolean vigenteEn(LocalDateTime ahora) {
+        return activo && (fechaInicio == null || !ahora.isBefore(fechaInicio))
+                && (fechaFin == null || ahora.isBefore(fechaFin));
+    }
+}

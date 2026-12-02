@@ -1,0 +1,25 @@
+package com.almaanimal.api.repository;
+
+import com.almaanimal.api.model.Boleta;
+import jakarta.persistence.LockModeType;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface BoletaRepository extends JpaRepository<Boleta, Long> {
+    List<Boleta> findAllByOrderByFechaDesc();
+    List<Boleta> findByUsuarioIdOrderByFechaDesc(Long usuarioId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Boleta b WHERE b.id = :id")
+    Optional<Boleta> buscarParaCambiarEstado(@Param("id") Long id);
+
+    @Query("SELECT b.id FROM Boleta b WHERE b.estado = 'Pendiente de pago' " +
+           "AND b.fechaExpiracion <= :ahora ORDER BY b.fechaExpiracion, b.id")
+    List<Long> buscarReservasVencidas(@Param("ahora") LocalDateTime ahora, Pageable pagina);
+}
