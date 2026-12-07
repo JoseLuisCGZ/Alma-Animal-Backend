@@ -11,3 +11,6 @@ app.seed.enabled=false
 app.seed.password=
 app.orders.local-test-enabled=false
 GOOGLE_CLIENT_ID=
+
+# Habilitar Google solo en pruebas locales, con el ID web de OAuth.
+app.auth.google.local-test-enabled=false

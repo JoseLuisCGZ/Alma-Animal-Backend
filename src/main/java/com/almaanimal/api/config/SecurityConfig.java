@@ -28,6 +28,7 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final String origenesPermitidos;
     private final boolean pedidosPrueba;
+    private final boolean googlePrueba;
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter,
                           @Value("${app.cors.allowed-origins}") String origenesPermitidos,
@@ -36,6 +37,8 @@ public class SecurityConfig {
         this.jwtAuthFilter = jwtAuthFilter;
         this.origenesPermitidos = origenesPermitidos;
         this.pedidosPrueba = pedidosPrueba && entorno.acceptsProfiles(Profiles.of("local & !prod"));
+        this.googlePrueba = entorno.acceptsProfiles(Profiles.of("local & !prod"))
+                && entorno.getProperty("app.auth.google.local-test-enabled", Boolean.class, false);
     }
 
     @Bean
@@ -50,8 +53,11 @@ public class SecurityConfig {
                     auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/renovar").authenticated()
-                        .requestMatchers("/api/v1/auth/google", "/api/v1/auth/google/**").denyAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/renovar").authenticated();
+                    if (googlePrueba) {
+                        auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/google", "/api/v1/auth/google/registro").permitAll();
+                    }
+                    auth.requestMatchers("/api/v1/auth/google", "/api/v1/auth/google/**").denyAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/registro").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/productos/**", "/api/v1/categorias/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/envios/tarifas", "/api/v1/envios/tarifas/**").permitAll()
