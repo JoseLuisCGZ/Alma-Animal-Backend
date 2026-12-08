@@ -14,3 +14,8 @@ GOOGLE_CLIENT_ID=
 
 # Habilitar Google solo en pruebas locales, con el ID web de OAuth.
 app.auth.google.local-test-enabled=false
+
+# Diagnostico de Checkout Pro Orders, solo perfil local y loopback.
+# Nunca usar credenciales de produccion aqui.
+MERCADO_PAGO_ACCESS_TOKEN=
+app.payments.mercadopago.local-test-enabled=false
