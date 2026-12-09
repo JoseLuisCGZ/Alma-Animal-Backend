@@ -19,7 +19,13 @@ public interface BoletaRepository extends JpaRepository<Boleta, Long> {
     @Query("SELECT b FROM Boleta b WHERE b.id = :id")
     Optional<Boleta> buscarParaCambiarEstado(@Param("id") Long id);
 
+    @Query("SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END FROM PagoPedido p " +
+           "WHERE p.pedidoId = :id AND p.estado <> 'canceled'")
+    boolean tienePagoSinCancelar(@Param("id") Long id);
+
     @Query("SELECT b.id FROM Boleta b WHERE b.estado = 'Pendiente de pago' " +
-           "AND b.fechaExpiracion <= :ahora ORDER BY b.fechaExpiracion, b.id")
+           "AND b.fechaExpiracion <= :ahora AND NOT EXISTS " +
+           "(SELECT p.pedidoId FROM PagoPedido p WHERE p.pedidoId = b.id AND p.estado <> 'canceled') " +
+           "ORDER BY b.fechaExpiracion, b.id")
     List<Long> buscarReservasVencidas(@Param("ahora") LocalDateTime ahora, Pageable pagina);
 }

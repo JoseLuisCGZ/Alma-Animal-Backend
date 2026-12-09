@@ -190,7 +190,12 @@ public class BoletaService {
             throw new BusinessException("Registra el código de seguimiento antes de marcar como enviado",
                     HttpStatus.CONFLICT);
         }
-        if (CANCELADO.equals(estado)) reponerStock(boleta);
+        if (CANCELADO.equals(estado)) {
+            if (boletaRepository.tienePagoSinCancelar(id)) {
+                throw new BusinessException("El pedido tiene un pago asociado. Verifica o cancela primero la orden de Mercado Pago.", HttpStatus.CONFLICT);
+            }
+            reponerStock(boleta);
+        }
         boleta.setEstado(estado);
         return BoletaResponse.from(boletaRepository.save(boleta));
     }
@@ -216,7 +221,8 @@ public class BoletaService {
         Boleta boleta = boletaRepository.buscarParaCambiarEstado(id).orElse(null);
         if (boleta == null || !PENDIENTE.equals(boleta.getEstado())
                 || boleta.getFechaExpiracion() == null
-                || boleta.getFechaExpiracion().isAfter(ahora)) return false;
+                || boleta.getFechaExpiracion().isAfter(ahora)
+                || boletaRepository.tienePagoSinCancelar(id)) return false;
         reponerStock(boleta);
         boleta.setEstado(CANCELADO);
         boletaRepository.save(boleta);

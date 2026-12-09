@@ -19,3 +19,6 @@ app.auth.google.local-test-enabled=false
 # Nunca usar credenciales de produccion aqui.
 MERCADO_PAGO_ACCESS_TOKEN=
 app.payments.mercadopago.local-test-enabled=false
+
+# Pagos vinculados a pedidos (solo local, despues de ejecutar 004).
+app.payments.mercadopago.orders-local-enabled=false

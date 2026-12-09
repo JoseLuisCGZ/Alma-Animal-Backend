@@ -1,0 +1,106 @@
+package com.almaanimal.api.pagos;
+
+import com.almaanimal.api.exception.BusinessException;
+import com.almaanimal.api.exception.ResourceNotFoundException;
+import com.almaanimal.api.model.Boleta;
+import com.almaanimal.api.repository.BoletaRepository;
+import com.almaanimal.api.service.BoletaService;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Service
+@Profile("local & !prod")
+@ConditionalOnProperty(name = "app.payments.mercadopago.orders-local-enabled", havingValue = "true")
+public class PagoPedidoService {
+    private static final String PENDIENTE = "Pendiente de pago";
+    private final BoletaRepository pedidos;
+    private final PagoPedidoRepository pagos;
+    private final BoletaService boletas;
+    private final MercadoPagoPedidosApi api;
+    private final TransactionTemplate tx;
+    public PagoPedidoService(BoletaRepository pedidos, PagoPedidoRepository pagos, BoletaService boletas,
+            MercadoPagoPedidosApi api, PlatformTransactionManager manager) {
+        this.pedidos = pedidos; this.pagos = pagos; this.boletas = boletas; this.api = api;
+        this.tx = new TransactionTemplate(manager);
+    }
+    private Boleta propio(Long id, String correo) {
+        Boleta b = pedidos.buscarParaCambiarEstado(id).orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado"));
+        if (b.getUsuario() == null || !b.getUsuario().getCorreo().equalsIgnoreCase(correo))
+            throw new ResourceNotFoundException("Pedido no encontrado");
+        return b;
+    }
+    public Vista iniciar(Long id, String correo) {
+        api.verificarConfiguracion();
+        // Primero confirmar en MySQL el intento único. Si falla la red después, no se pierde la clave.
+        boolean nuevo = Boolean.TRUE.equals(tx.execute(t -> {
+            Boleta b = propio(id, correo);
+            if (pagos.existsById(id)) return false;
+            if (!PENDIENTE.equals(b.getEstado()) || b.getFechaExpiracion() == null ||
+                    !b.getFechaExpiracion().isAfter(LocalDateTime.now(ZoneId.of("America/Santiago"))))
+                throw conflicto("El pedido no tiene una reserva vigente.");
+            if (b.getTotal().signum() <= 0 || b.getTotal().stripTrailingZeros().scale() > 0)
+                throw conflicto("El monto debe ser positivo y expresado en pesos chilenos enteros.");
+            PagoPedido p = new PagoPedido();
+            p.pedidoId = id; p.idempotencia = UUID.randomUUID().toString();
+            p.referencia = "alma-pedido-" + p.idempotencia; p.total = b.getTotal();
+            p.estado = "iniciando"; p.creadoUtc = LocalDateTime.now(ZoneOffset.UTC); p.actualizadoUtc = p.creadoUtc;
+            pagos.saveAndFlush(p);
+            return true;
+        }));
+        return ejecutar(id, correo, nuevo, false, true);
+    }
+    public Vista sincronizar(Long id, String correo) { return ejecutar(id, correo, false, false, false); }
+    public Vista cancelar(Long id, String correo) { return ejecutar(id, correo, false, true, false); }
+    private Vista ejecutar(Long id, String correo, boolean nuevo, boolean cancelar, boolean iniciar) {
+        api.verificarConfiguracion();
+        return tx.execute(t -> {
+            // El mismo bloqueo que usa la expiración y la cancelación administrativa.
+            Boleta b = propio(id, correo);
+            PagoPedido p = pagos.findById(id).orElseThrow(() -> conflicto("Inicia primero el pago del pedido."));
+            if ("Cancelado".equals(b.getEstado())) return vista(b, p);
+            MercadoPagoPedidosApi.Orden o = nuevo && p.ordenMp == null && PENDIENTE.equals(b.getEstado()) ? api.crear(p)
+                    : p.ordenMp == null ? api.recuperar(p) : api.consultar(p, p.ordenMp);
+            // Solo un /iniciar explícito permite volver a enviar, tras buscar la referencia.
+            // Conservamos exactamente la misma clave y referencia; nunca generamos otra.
+            if (o == null && iniciar && !nuevo && p.ordenMp == null && "iniciando".equals(p.estado)
+                    && PENDIENTE.equals(b.getEstado()) && b.getFechaExpiracion() != null
+                    && b.getFechaExpiracion().isAfter(LocalDateTime.now(ZoneId.of("America/Santiago")))) {
+                o = api.crear(p);
+            }
+            if (o == null) return vista(b, p); // Resultado incierto: no duplicar orden ni liberar inventario.
+            if (cancelar && PENDIENTE.equals(b.getEstado()) && ("created".equals(o.estado()) || "action_required".equals(o.estado())))
+                o = api.cancelar(p, o.id());
+            p.ordenMp = o.id();
+            p.estado = o.cancelado() ? "canceled" : "canceled".equals(o.estado()) ? "revision" : o.estado();
+            p.detalleEstado = o.detalle(); p.pagado = o.pagado();
+            if ("created".equals(o.estado())) { if (o.url() != null) p.checkoutUrl = o.url(); }
+            else p.checkoutUrl = null;
+            p.actualizadoUtc = LocalDateTime.now(ZoneOffset.UTC);
+            pagos.saveAndFlush(p);
+            if (PENDIENTE.equals(b.getEstado()) && o.acreditado()) {
+                b.setEstado("Confirmado"); b.setFechaExpiracion(null); pedidos.save(b);
+            } else if (PENDIENTE.equals(b.getEstado()) && o.cancelado()) {
+                boletas.cambiarEstado(id, "Cancelado"); // Misma transacción; repone stock una sola vez.
+            }
+            return vista(b, p);
+        });
+    }
+    private static Vista vista(Boleta b, PagoPedido p) {
+        boolean acreditado = "processed".equals(p.estado) && "accredited".equals(p.detalleEstado) &&
+                p.pagado != null && p.pagado.compareTo(p.total) == 0 && !PENDIENTE.equals(b.getEstado()) && !"Cancelado".equals(b.getEstado());
+        return new Vista(b.getId(), p.ordenMp, p.referencia, p.total, p.pagado, p.moneda, p.estado,
+                p.detalleEstado, b.getEstado(), PENDIENTE.equals(b.getEstado()) && "created".equals(p.estado) ? p.checkoutUrl : null, acreditado);
+    }
+    private static BusinessException conflicto(String mensaje) { return new BusinessException(mensaje, HttpStatus.CONFLICT); }
+    public record Vista(Long pedidoId, String ordenMp, String referencia, BigDecimal total, BigDecimal pagado,
+            String moneda, String estadoPago, String detalleEstado, String estadoPedido, String checkoutUrl, boolean acreditado) {}
+}

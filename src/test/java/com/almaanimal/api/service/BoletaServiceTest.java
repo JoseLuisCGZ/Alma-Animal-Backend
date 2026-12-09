@@ -234,4 +234,17 @@ class BoletaServiceTest {
         assertThrows(BusinessException.class, () -> servicio.actualizarSeguimiento(9L, "DEMO"));
         verify(boletaRepository, never()).save(any());
     }
+    @Test void noCancelaPedidoConPagoSinResolver() {
+        Boleta b = pedido("Pendiente de pago", producto(3)); prepararPedido(b);
+        when(boletaRepository.tienePagoSinCancelar(9L)).thenReturn(true);
+        assertThrows(BusinessException.class, () -> servicio.cambiarEstado(9L, "Cancelado"));
+        verifyNoInteractions(productoRepository);
+    }
+    @Test void noExpiraReservaConPagoSinResolver() {
+        LocalDateTime ahora = LocalDateTime.of(2026, 12, 2, 10, 0);
+        Boleta b = pedido("Pendiente de pago", producto(3)); b.setFechaExpiracion(ahora); prepararPedido(b);
+        when(boletaRepository.tienePagoSinCancelar(9L)).thenReturn(true);
+        assertFalse(servicio.expirarReserva(9L, ahora));
+        verifyNoInteractions(productoRepository);
+    }
 }
