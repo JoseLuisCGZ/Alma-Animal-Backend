@@ -15,6 +15,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -25,25 +27,46 @@ public class GoogleAuthController {
     private final GoogleRegistroService googleRegistroService;
     private final UsuarioRepository usuarioRepository;
     private final JwtService jwtService;
+    private final PasswordEncoder passwordEncoder;
 
     public GoogleAuthController(GoogleTokenService googleTokenService,
             GoogleRegistroService googleRegistroService,
-            UsuarioRepository usuarioRepository, JwtService jwtService) {
+            UsuarioRepository usuarioRepository, JwtService jwtService, PasswordEncoder passwordEncoder) {
         this.googleTokenService = googleTokenService;
         this.googleRegistroService = googleRegistroService;
         this.usuarioRepository = usuarioRepository;
         this.jwtService = jwtService;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @PostMapping
-    @Operation(summary = "Iniciar sesión con Google (solo Cliente)")
+    @Transactional
+    @Operation(summary = "Iniciar sesión o vincular Google con contraseña (solo Cliente)")
     public AuthResponse iniciarSesion(@Valid @RequestBody GoogleLoginRequest request) {
         GoogleTokenService.Identidad identidad = googleTokenService.verificar(request.credential());
-        // No vincular cuentas existentes automáticamente mediante un correo coincidente.
-        Usuario usuario = usuarioRepository.findByGoogleSub(identidad.sub())
-                .orElseThrow(() -> new BusinessException(
-                        "No existe una cuenta vinculada a Google. Regístrate con Google o utiliza tu contraseña habitual.",
-                        HttpStatus.BAD_REQUEST));
+        Usuario usuario = usuarioRepository.findByGoogleSub(identidad.sub()).orElse(null);
+        if (usuario == null) {
+            // Bloqueo de fila para que dos vinculaciones simultáneas no sobrescriban el sub.
+            usuario = usuarioRepository.buscarCorreoParaVincular(identidad.correo())
+                    .orElseThrow(() -> new BusinessException(
+                            "No existe una cuenta con este correo. Completa tu registro.", HttpStatus.NOT_FOUND));
+            if (usuario.getRol() != Rol.CLIENTE) {
+                throw new BusinessException("Para esta cuenta utiliza el inicio de sesión tradicional", HttpStatus.FORBIDDEN);
+            }
+            if (usuario.getGoogleSub() != null && !identidad.sub().equals(usuario.getGoogleSub())) {
+                throw new BusinessException("La cuenta ya está vinculada a otra identidad de Google. Contacta con soporte.", HttpStatus.FORBIDDEN);
+            }
+            if (usuario.getGoogleSub() == null) {
+                if (request.contrasena() == null || request.contrasena().isBlank()) {
+                    throw new BusinessException("Confirma tu contraseña de Alma Animal para vincular Google.", HttpStatus.CONFLICT);
+                }
+                if (!passwordEncoder.matches(request.contrasena(), usuario.getContrasenaHash())) {
+                    throw new BusinessException("La contraseña de Alma Animal es incorrecta.", HttpStatus.UNAUTHORIZED);
+                }
+                usuario.setGoogleSub(identidad.sub());
+                usuarioRepository.saveAndFlush(usuario);
+            }
+        }
         if (usuario.getRol() != Rol.CLIENTE) {
             throw new BusinessException("Para esta cuenta utiliza el inicio de sesión tradicional", HttpStatus.FORBIDDEN);
         }

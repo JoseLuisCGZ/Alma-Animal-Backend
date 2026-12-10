@@ -11,6 +11,8 @@ import com.almaanimal.api.service.GoogleTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import java.util.Optional;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.*;
@@ -19,6 +21,7 @@ class GoogleAuthControllerTest {
     private GoogleTokenService google;
     private UsuarioRepository usuarios;
     private JwtService jwt;
+    private PasswordEncoder encoder;
     private GoogleAuthController controlador;
     private final GoogleLoginRequest solicitud = new GoogleLoginRequest("token-de-prueba");
 
@@ -26,14 +29,59 @@ class GoogleAuthControllerTest {
         google = mock(GoogleTokenService.class);
         usuarios = mock(UsuarioRepository.class);
         jwt = mock(JwtService.class);
-        controlador = new GoogleAuthController(google, mock(GoogleRegistroService.class), usuarios, jwt);
+        encoder = mock(PasswordEncoder.class);
+        controlador = new GoogleAuthController(google, mock(GoogleRegistroService.class), usuarios, jwt, encoder);
         when(google.verificar("token-de-prueba")).thenReturn(new GoogleTokenService.Identidad("sub-demo", "demo@example.com"));
     }
 
-    @Test void noVinculaPorCorreo() {
+    private Usuario clienteSinVinculo() {
+        Usuario u = new Usuario(); u.setId(1L); u.setRol(Rol.CLIENTE);
+        u.setCorreo("demo@example.com"); u.setContrasenaHash("hash-demo");
         when(usuarios.findByGoogleSub("sub-demo")).thenReturn(Optional.empty());
+        when(usuarios.buscarCorreoParaVincular("demo@example.com")).thenReturn(Optional.of(u));
+        return u;
+    }
+    @Test void noVinculaPorCorreo() {
+        Usuario u = clienteSinVinculo();
         assertThrows(BusinessException.class, () -> controlador.iniciarSesion(solicitud));
-        verify(usuarios, never()).findByCorreoIgnoreCase(anyString());
+        assertNull(u.getGoogleSub());
+        verify(usuarios, never()).saveAndFlush(any());
+        verifyNoInteractions(jwt);
+    }
+    @Test void vinculaConContrasenaCorrecta() {
+        Usuario u = clienteSinVinculo();
+        when(encoder.matches("clave-demo", "hash-demo")).thenReturn(true);
+        when(jwt.generar(u)).thenReturn("jwt-demo");
+        assertNotNull(controlador.iniciarSesion(new GoogleLoginRequest("token-de-prueba", "clave-demo")));
+        assertEquals("sub-demo", u.getGoogleSub());
+        verify(usuarios).saveAndFlush(u);
+    }
+    @Test void noVinculaConContrasenaIncorrecta() {
+        Usuario u = clienteSinVinculo();
+        assertThrows(BusinessException.class, () -> controlador.iniciarSesion(new GoogleLoginRequest("token-de-prueba", "incorrecta")));
+        assertNull(u.getGoogleSub());
+        verify(usuarios, never()).saveAndFlush(any());
+        verifyNoInteractions(jwt);
+    }
+    @Test void noSobrescribeOtroSub() {
+        Usuario u = clienteSinVinculo(); u.setGoogleSub("otro-sub");
+        assertThrows(BusinessException.class, () -> controlador.iniciarSesion(new GoogleLoginRequest("token-de-prueba", "clave-demo")));
+        assertEquals("otro-sub", u.getGoogleSub());
+        verify(usuarios, never()).saveAndFlush(any());
+        verifyNoInteractions(jwt, encoder);
+    }
+    @Test void noVinculaAdministradorExistente() {
+        Usuario u = clienteSinVinculo(); u.setRol(Rol.ADMINISTRADOR);
+        assertThrows(BusinessException.class, () -> controlador.iniciarSesion(new GoogleLoginRequest("token-de-prueba", "clave-demo")));
+        assertNull(u.getGoogleSub());
+        verify(usuarios, never()).saveAndFlush(any());
+        verifyNoInteractions(jwt, encoder);
+    }
+    @Test void correoNuevoNoCreaCuentaSinRegistro() {
+        when(usuarios.findByGoogleSub("sub-demo")).thenReturn(Optional.empty());
+        when(usuarios.buscarCorreoParaVincular("demo@example.com")).thenReturn(Optional.empty());
+        assertThrows(BusinessException.class, () -> controlador.iniciarSesion(solicitud));
+        verify(usuarios, never()).saveAndFlush(any());
         verifyNoInteractions(jwt);
     }
 
