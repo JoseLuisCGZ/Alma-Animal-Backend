@@ -22,7 +22,7 @@ public record RegistroRequest(
         @NotBlank(message = "El correo es obligatorio")
         @Email(message = "El correo no es válido")
         @Size(max = 100, message = "El correo admite hasta 100 caracteres")
-        String correo,
+        @jakarta.validation.constraints.Pattern(regexp = "(?i)^[^@\\s]+@(gmail[.]com|duoc[.]cl|profesor[.]duoc[.]cl)$", message = "Usa un correo Gmail o Duoc permitido") String correo,
 
         @NotBlank(message = "La contraseña es obligatoria")
         @Size(min = 6, max = 20, message = "La contraseña debe tener entre 6 y 20 caracteres")
@@ -33,7 +33,7 @@ public record RegistroRequest(
 
         LocalDate fechaNacimiento,
 
-        @Size(max = 100) String region,
-        @Size(max = 100) String comuna,
-        @Size(max = 300) String direccion) {
+        @NotBlank @Size(max = 100) String region,
+        @NotBlank @Size(max = 100) String comuna,
+        @NotBlank @Size(max = 300) String direccion) {
 }

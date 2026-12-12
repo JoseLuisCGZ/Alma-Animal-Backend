@@ -19,6 +19,12 @@ import org.springframework.web.bind.annotation.*;
 public class PagoPedidoController {
     private final PagoPedidoService servicio;
     public PagoPedidoController(PagoPedidoService servicio) { this.servicio = servicio; }
+    @GetMapping("/{id}")
+    @Operation(summary = "Consultar estado local del pago propio sin crear una orden")
+    public ResponseEntity<PagoPedidoService.Vista> estado(@PathVariable Long id, Authentication auth) {
+        var vista = servicio.estado(id, cliente(auth));
+        return vista == null ? ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build() : respuesta(vista);
+    }
     @PostMapping("/{id}/iniciar")
     @Operation(summary = "Crear o recuperar el pago del pedido propio")
     public ResponseEntity<PagoPedidoService.Vista> iniciar(@PathVariable Long id, Authentication auth) {

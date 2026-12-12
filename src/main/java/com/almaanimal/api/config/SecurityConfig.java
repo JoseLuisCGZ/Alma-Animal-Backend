@@ -59,6 +59,8 @@ public class SecurityConfig {
                     }
                     auth.requestMatchers("/api/v1/auth/google", "/api/v1/auth/google/**").denyAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/registro").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/contacto").permitAll()
+                        .requestMatchers("/api/v1/contacto", "/api/v1/contacto/**").hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/productos/**", "/api/v1/categorias/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/envios/tarifas", "/api/v1/envios/tarifas/**").permitAll()
                         .requestMatchers("/api/v1/envios/**").hasRole("ADMINISTRADOR")

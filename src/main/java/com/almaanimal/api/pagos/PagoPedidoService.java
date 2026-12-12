@@ -58,6 +58,12 @@ public class PagoPedidoService {
         }));
         return ejecutar(id, correo, nuevo, false, true);
     }
+    public Vista estado(Long id, String correo) {
+        return tx.execute(t -> {
+            Boleta b = propio(id, correo);
+            return pagos.findById(id).map(p -> vista(b, p)).orElse(null);
+        });
+    }
     public Vista sincronizar(Long id, String correo) { return ejecutar(id, correo, false, false, false); }
     public Vista cancelar(Long id, String correo) { return ejecutar(id, correo, false, true, false); }
     private Vista ejecutar(Long id, String correo, boolean nuevo, boolean cancelar, boolean iniciar) {
