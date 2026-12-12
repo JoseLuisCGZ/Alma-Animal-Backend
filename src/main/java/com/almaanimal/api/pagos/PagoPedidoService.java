@@ -79,21 +79,39 @@ public class PagoPedidoService {
             if (o == null) return vista(b, p); // Resultado incierto: no duplicar orden ni liberar inventario.
             if (cancelar && PENDIENTE.equals(b.getEstado()) && ("created".equals(o.estado()) || "action_required".equals(o.estado())))
                 o = api.cancelar(p, o.id());
-            p.ordenMp = o.id();
-            p.estado = o.cancelado() ? "canceled" : "canceled".equals(o.estado()) ? "revision" : o.estado();
-            p.detalleEstado = o.detalle(); p.pagado = o.pagado();
-            if ("created".equals(o.estado())) { if (o.url() != null) p.checkoutUrl = o.url(); }
-            else p.checkoutUrl = null;
-            p.actualizadoUtc = LocalDateTime.now(ZoneOffset.UTC);
-            pagos.saveAndFlush(p);
-            if (PENDIENTE.equals(b.getEstado()) && o.acreditado()) {
-                b.setEstado("Confirmado"); b.setFechaExpiracion(null); pedidos.save(b);
-            } else if (PENDIENTE.equals(b.getEstado()) && o.cancelado()) {
-                boletas.cambiarEstado(id, "Cancelado"); // Misma transacción; repone stock una sola vez.
-            }
+            aplicarOrden(b, p, o);
             return vista(b, p);
         });
     }
+    // Solo uso interno: nunca crea una orden ni cambia la clave de idempotencia.
+    // Relee bajo el mismo bloqueo que las operaciones del cliente y la expiración.
+    void reconciliarPendiente(Long id) {
+        api.verificarConfiguracion();
+        tx.executeWithoutResult(t -> {
+            Boleta b = pedidos.buscarParaCambiarEstado(id).orElse(null);
+            if (b == null || !PENDIENTE.equals(b.getEstado())) return;
+            PagoPedido p = pagos.findById(id).orElse(null);
+            if (p == null || p.ordenMp == null || "canceled".equals(p.estado)) return;
+            MercadoPagoPedidosApi.Orden o = api.consultar(p, p.ordenMp);
+            aplicarOrden(b, p, o);
+        });
+    }
+
+    private void aplicarOrden(Boleta b, PagoPedido p, MercadoPagoPedidosApi.Orden o) {
+        p.ordenMp = o.id();
+        p.estado = o.cancelado() ? "canceled" : "canceled".equals(o.estado()) ? "revision" : o.estado();
+        p.detalleEstado = o.detalle(); p.pagado = o.pagado();
+        if ("created".equals(o.estado())) { if (o.url() != null) p.checkoutUrl = o.url(); }
+        else p.checkoutUrl = null;
+        p.actualizadoUtc = LocalDateTime.now(ZoneOffset.UTC);
+        pagos.saveAndFlush(p);
+        if (PENDIENTE.equals(b.getEstado()) && o.acreditado()) {
+            b.setEstado("Confirmado"); b.setFechaExpiracion(null); pedidos.save(b);
+        } else if (PENDIENTE.equals(b.getEstado()) && o.cancelado()) {
+            boletas.cambiarEstado(b.getId(), "Cancelado"); // Misma transacción; repone stock una sola vez.
+        }
+    }
+
     private static Vista vista(Boleta b, PagoPedido p) {
         boolean acreditado = "processed".equals(p.estado) && "accredited".equals(p.detalleEstado) &&
                 p.pagado != null && p.pagado.compareTo(p.total) == 0 && !PENDIENTE.equals(b.getEstado()) && !"Cancelado".equals(b.getEstado());
