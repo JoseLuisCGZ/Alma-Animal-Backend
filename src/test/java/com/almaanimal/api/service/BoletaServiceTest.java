@@ -182,6 +182,40 @@ class BoletaServiceTest {
         assertEquals(0, new BigDecimal("21990").compareTo(r.total()));
         assertEquals(3, p.getStock());
     }
+    @Test void redondeaCuponAPesosEnteros() {
+        prepararUsuario();
+        prepararTarifa();
+
+        Producto p = producto(5);
+        p.setPrecio(new BigDecimal("8990"));
+
+        prepararProducto(p);
+        prepararGuardado();
+
+        Descuento d = new Descuento();
+        d.setCodigo("ALMA15");
+        d.setPorcentaje(15);
+
+        when(descuentoRepository.findByCodigo("ALMA15"))
+                .thenReturn(Optional.of(d));
+
+        BoletaResponse r = servicio.crear(
+                solicitud(
+                    List.of(new ItemRequest(p.getId(), 1)),
+                    "ALMA15"
+                ),
+                CORREO
+        );
+
+        assertEquals(0, new BigDecimal("1349")
+                .compareTo(r.descuento()));
+
+        assertEquals(0, new BigDecimal("11631")
+                .compareTo(r.total()));
+
+        assertEquals(4, p.getStock());
+    }
+
     @Test void rechazaCuponDesactivado() {
         Descuento d = new Descuento(); d.setActivo(false); d.setPorcentaje(10);
         when(descuentoRepository.findByCodigo("ALMA10")).thenReturn(Optional.of(d));

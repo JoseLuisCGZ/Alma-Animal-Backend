@@ -129,7 +129,7 @@ public class BoletaService {
         boleta.setSubtotal(subtotal);
         BigDecimal descuento = cupon == null ? BigDecimal.ZERO : subtotal
                 .multiply(BigDecimal.valueOf(cupon.getPorcentaje()))
-                .movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
+                .movePointLeft(2).setScale(0, RoundingMode.HALF_UP);
         boleta.setCupon(cupon == null ? null : codigo);
         boleta.setDescuento(descuento);
         BigDecimal total = subtotal.subtract(descuento).add(tarifa.costo());
