@@ -29,15 +29,17 @@ import org.springframework.web.client.RestClientResponseException;
 @ConditionalOnProperty(name = "app.payments.mercadopago.orders-local-enabled", havingValue = "true")
 public class MercadoPagoPedidosApi {
     private final RestClient api;
-    private final String token, direccion;
+    private final String token, direccion, retornoBase;
     public MercadoPagoPedidosApi(@Value("${MERCADO_PAGO_ACCESS_TOKEN:}") String token,
-            @Value("${server.address:}") String direccion) {
+                                 @Value("${server.address:}") String direccion,
+                                 @Value("${app.payments.mercadopago.return-base-url:http://localhost:5173}") String retornoBase) {
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         var factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(Duration.ofSeconds(20));
         api = RestClient.builder().baseUrl("https://api.mercadopago.com").requestFactory(factory).build();
         this.token = token.trim(); this.direccion = direccion;
+        this.retornoBase = retornoBase.trim().replaceAll("/+$", "");
     }
     void verificarConfiguracion() {
         if (!("127.0.0.1".equals(direccion) || "::1".equals(direccion)))
@@ -47,12 +49,17 @@ public class MercadoPagoPedidosApi {
     Orden crear(PagoPedido p) {
         verificarConfiguracion();
         String monto = montoClp(p.total);
-        // Una línea por el total final, incluyendo descuentos y despacho, calculados en Spring Boot.
+        String retorno = retornoBase + "/pago/" + p.pedidoId;
+
         var body = Map.of("type", "online", "processing_mode", "manual",
                 "external_reference", p.referencia, "total_amount", monto,
                 "expiration_time", "P1D", "items", List.of(Map.of(
                         "title", "Alma Animal - pedido de prueba " + p.pedidoId,
-                        "unit_price", monto, "quantity", 1)));
+                        "unit_price", monto, "quantity", 1)),
+                "config", Map.of("online", Map.of(
+                        "success_url", retorno,
+                        "failure_url", retorno,
+                        "pending_url", retorno)));
         try {
             var n = api.post().uri("/v1/orders").headers(h -> h.setBearerAuth(token))
                     .header("X-Idempotency-Key", p.idempotencia).contentType(MediaType.APPLICATION_JSON)
@@ -69,14 +76,14 @@ public class MercadoPagoPedidosApi {
             return interpretar(n, p.referencia, p.total, id);
         } catch (RestClientException e) { throw remoto(e); }
     }
-    // Si la respuesta del POST se perdió, buscar la referencia persistida. Nunca crear otra orden a ciegas.
+
     Orden recuperar(PagoPedido p) {
         verificarConfiguracion();
         try {
             String desde = p.creadoUtc.minusDays(1).toInstant(ZoneOffset.UTC).toString();
             String hasta = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
             var n = api.get().uri(b -> b.path("/v1/orders").queryParam("begin_date", desde)
-                    .queryParam("end_date", hasta).queryParam("external_reference", p.referencia).build())
+                            .queryParam("end_date", hasta).queryParam("external_reference", p.referencia).build())
                     .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON)
                     .retrieve().body(JsonNode.class);
             if (n == null || !n.path("data").isArray()) throw invalida("búsqueda sin lista de órdenes");
@@ -98,7 +105,7 @@ public class MercadoPagoPedidosApi {
                     .header("X-Idempotency-Key", clave).accept(MediaType.APPLICATION_JSON)
                     .retrieve().toBodilessEntity();
         } catch (RestClientResponseException e) {
-            // Un conflicto puede indicar que ya se pagó o canceló: consultar en vez de asumir.
+
             if (e.getStatusCode().value() != 409) throw remoto(e);
         } catch (RestClientException e) { throw remoto(e); }
         return consultar(p, id);
@@ -134,7 +141,7 @@ public class MercadoPagoPedidosApi {
         }
         return new Orden(id, estado, detalle.isBlank() ? null : detalle, pagado, url, acreditado, cancelado);
     }
-    // MySQL devuelve DECIMAL(12,2). Checkout Pro Chile exige pesos enteros.
+
     static String montoClp(BigDecimal total) {
         if (total == null || total.signum() <= 0 || total.stripTrailingZeros().scale() > 0)
             throw new BusinessException("El monto debe ser positivo y expresado en pesos chilenos enteros.", HttpStatus.CONFLICT);
@@ -149,8 +156,8 @@ public class MercadoPagoPedidosApi {
         try {
             URI u = URI.create(url);
             return url.length() <= 2048 && "https".equalsIgnoreCase(u.getScheme()) &&
-                "www.mercadopago.cl".equalsIgnoreCase(u.getHost()) && u.getRawUserInfo() == null &&
-                (u.getPort() == -1 || u.getPort() == 443) && u.getPath() != null && u.getPath().startsWith("/checkout/");
+                    "www.mercadopago.cl".equalsIgnoreCase(u.getHost()) && u.getRawUserInfo() == null &&
+                    (u.getPort() == -1 || u.getPort() == 443) && u.getPath() != null && u.getPath().startsWith("/checkout/");
         } catch (IllegalArgumentException e) { return false; }
     }
     private static BusinessException invalida(String motivo) {
@@ -180,3 +187,4 @@ public class MercadoPagoPedidosApi {
     }
     record Orden(String id, String estado, String detalle, BigDecimal pagado, String url, boolean acreditado, boolean cancelado) {}
 }
+
