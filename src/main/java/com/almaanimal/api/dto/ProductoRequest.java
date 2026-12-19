@@ -21,11 +21,19 @@ public record ProductoRequest(
 
         @NotNull(message = "El precio es obligatorio")
         @DecimalMin(value = "0.0", message = "El precio no puede ser negativo")
-        @Digits(integer = 10, fraction = 2)
+        @Digits(
+                integer = 10,
+                fraction = 0,
+                message = "El precio debe expresarse en pesos enteros"
+        )
         BigDecimal precio,
 
         @DecimalMin(value = "0.0", message = "El precio anterior no puede ser negativo")
-        @Digits(integer = 10, fraction = 2)
+        @Digits(
+                integer = 10,
+                fraction = 0,
+                message = "El precio anterior debe expresarse en pesos enteros"
+        )
         BigDecimal precioAnterior,
 
         @Size(max = 20, message = "El descuento admite hasta 20 caracteres")
@@ -66,4 +74,21 @@ public record ProductoRequest(
 
         Boolean destacado
 ) {
+
+    public ProductoRequest {
+        precio = normalizarPrecio(precio);
+        precioAnterior = normalizarPrecio(precioAnterior);
+    }
+
+    private static BigDecimal normalizarPrecio(BigDecimal valor) {
+
+        if (valor != null
+                && valor.scale() > 0
+                && valor.stripTrailingZeros().scale() <= 0) {
+
+            return valor.setScale(0);
+        }
+
+        return valor;
+    }
 }
