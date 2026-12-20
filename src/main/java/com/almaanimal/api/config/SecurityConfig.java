@@ -20,6 +20,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import com.almaanimal.api.security.JwtAuthFilter;
+import com.almaanimal.api.security.LimiteAutenticacionFilter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -29,6 +30,7 @@ public class SecurityConfig {
     private final String origenesPermitidos;
     private final boolean pedidosPrueba;
     private final boolean googlePrueba;
+    private final boolean modoLocal;
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter,
                           @Value("${app.cors.allowed-origins}") String origenesPermitidos,
@@ -36,8 +38,9 @@ public class SecurityConfig {
                           Environment entorno) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.origenesPermitidos = origenesPermitidos;
-        this.pedidosPrueba = pedidosPrueba && entorno.acceptsProfiles(Profiles.of("local & !prod"));
-        this.googlePrueba = entorno.acceptsProfiles(Profiles.of("local & !prod"))
+        this.modoLocal = entorno.acceptsProfiles(Profiles.of("local & !prod"));
+        this.pedidosPrueba = pedidosPrueba && modoLocal;
+        this.googlePrueba = modoLocal
                 && entorno.getProperty("app.auth.google.local-test-enabled", Boolean.class, false);
     }
 
@@ -50,9 +53,14 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
-                    auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
+                    String[] documentacion = {"/swagger-ui", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml"};
+                    if (modoLocal) {
+                        auth.requestMatchers(documentacion).permitAll();
+                    } else {
+                        auth.requestMatchers(documentacion).denyAll();
+                    }
+                    auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/renovar").authenticated();
                     if (googlePrueba) {
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/google", "/api/v1/auth/google/registro").permitAll();
@@ -88,7 +96,8 @@ public class SecurityConfig {
                                 HttpServletResponse.SC_UNAUTHORIZED, "Debes iniciar sesión"))
                         .accessDeniedHandler((req, res, ex) -> escribirError(res,
                                 HttpServletResponse.SC_FORBIDDEN, "No tienes permisos para esta acción")))
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new LimiteAutenticacionFilter(), JwtAuthFilter.class);
         return http.build();
     }
 

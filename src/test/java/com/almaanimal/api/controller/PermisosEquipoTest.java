@@ -15,6 +15,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -24,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         DescuentoController.class, BoletaController.class, UsuarioController.class, EnvioController.class},
         properties = "app.cors.allowed-origins=http://localhost:5173")
 @Import({SecurityConfig.class, JwtAuthFilter.class})
+@ActiveProfiles("prod")
 class PermisosEquipoTest {
     @Autowired MockMvc mvc;
     @MockitoBean JwtService jwt;
@@ -121,5 +123,12 @@ class PermisosEquipoTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"codigoSeguimiento\":\"DEMO123\"}"))
                 .andExpect(status().isOk());
         verify(pedidos).actualizarSeguimiento(1L, "DEMO123");
+    }
+    @Test void documentacionNoDisponibleParaVisitantesEnProduccion() throws Exception {
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
+    }
+    @Test void swaggerNoDisponibleNiParaAdminEnProduccion() throws Exception {
+        mvc.perform(get("/swagger-ui/index.html").header("Authorization", token(Rol.ADMINISTRADOR)))
+                .andExpect(status().isForbidden());
     }
 }

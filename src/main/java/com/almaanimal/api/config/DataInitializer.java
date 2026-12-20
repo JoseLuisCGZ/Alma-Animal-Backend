@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-@Profile("local")
+@Profile("local & !prod")
 public class DataInitializer implements CommandLineRunner {
 
     private static final Logger log =
