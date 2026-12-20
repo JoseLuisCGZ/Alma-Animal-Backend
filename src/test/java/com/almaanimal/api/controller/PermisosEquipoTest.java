@@ -1,0 +1,125 @@
+package com.almaanimal.api.controller;
+
+import com.almaanimal.api.config.SecurityConfig;
+import com.almaanimal.api.model.Rol;
+import com.almaanimal.api.model.Usuario;
+import com.almaanimal.api.repository.UsuarioRepository;
+import com.almaanimal.api.security.JwtAuthFilter;
+import com.almaanimal.api.security.JwtService;
+import com.almaanimal.api.service.*;
+import io.jsonwebtoken.Claims;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(controllers = {ProductoController.class, ImagenProductoController.class,
+        DescuentoController.class, BoletaController.class, UsuarioController.class, EnvioController.class},
+        properties = "app.cors.allowed-origins=http://localhost:5173")
+@Import({SecurityConfig.class, JwtAuthFilter.class})
+class PermisosEquipoTest {
+    @Autowired MockMvc mvc;
+    @MockitoBean JwtService jwt;
+    @MockitoBean UsuarioRepository usuarios;
+    @MockitoBean ProductoService productos;
+    @MockitoBean ImagenProductoService imagenes;
+    @MockitoBean DescuentoService descuentos;
+    @MockitoBean BoletaService pedidos;
+    @MockitoBean UsuarioService usuarioService;
+    @MockitoBean TarifaEnvioService envios;
+
+    private String token(Rol rol) {
+        String correo = rol.name().toLowerCase(java.util.Locale.ROOT) + "@example.com";
+        Usuario usuario = new Usuario();
+        usuario.setId(1L); usuario.setCorreo(correo); usuario.setRol(rol);
+        Claims claims = mock(Claims.class);
+        when(claims.getSubject()).thenReturn(correo);
+        when(claims.get("rol", String.class)).thenReturn(rol.name());
+        when(claims.get("uid")).thenReturn(1L);
+        when(jwt.leer(rol.name())).thenReturn(claims);
+        when(usuarios.findByCorreoIgnoreCase(correo)).thenReturn(Optional.of(usuario));
+        return "Bearer " + rol.name();
+    }
+
+    @Test void vendedorConsultaInventarioCompleto() throws Exception {
+        mvc.perform(get("/api/v1/productos").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isOk());
+        verify(productos).listarTodos();
+    }
+    @Test void vendedorConsultaGaleriaAdministrativa() throws Exception {
+        mvc.perform(get("/api/v1/productos/demo/imagenes").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isOk());
+        verify(imagenes).listar("demo", true);
+    }
+    @Test void vendedorDesactivaProducto() throws Exception {
+        mvc.perform(delete("/api/v1/productos/demo").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isNoContent());
+        verify(productos).eliminar("demo");
+    }
+    @Test void clienteNoDesactivaProducto() throws Exception {
+        mvc.perform(delete("/api/v1/productos/demo").header("Authorization", token(Rol.CLIENTE))).andExpect(status().isForbidden());
+        verifyNoInteractions(productos);
+    }
+    @Test void visitanteConsultaCatalogoPublico() throws Exception {
+        mvc.perform(get("/api/v1/productos")).andExpect(status().isOk());
+        verify(productos).listar();
+    }
+    @Test void vendedorCreaCupon() throws Exception {
+        mvc.perform(post("/api/v1/descuentos").header("Authorization", token(Rol.VENDEDOR))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"codigo\":\"DEMO10\",\"porcentaje\":10,\"activo\":true}"))
+                .andExpect(status().isCreated());
+        verify(descuentos).crear(any());
+    }
+    @Test void clienteNoListaCuponesInternos() throws Exception {
+        mvc.perform(get("/api/v1/descuentos").header("Authorization", token(Rol.CLIENTE))).andExpect(status().isForbidden());
+        verifyNoInteractions(descuentos);
+    }
+    @Test void vendedorNoAdministraUsuarios() throws Exception {
+        mvc.perform(get("/api/v1/usuarios").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isForbidden());
+        verifyNoInteractions(usuarioService);
+    }
+    @Test void vendedorNoConfiguraTarifas() throws Exception {
+        mvc.perform(get("/api/v1/envios/admin/tarifas").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isForbidden());
+        verifyNoInteractions(envios);
+    }
+    @Test void vendedorAvanzaDespacho() throws Exception {
+        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.VENDEDOR))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"En preparación\"}"))
+                .andExpect(status().isOk());
+        verify(pedidos).cambiarEstado(1L, "En preparación");
+    }
+    @Test void vendedorNoCancelaReserva() throws Exception {
+        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.VENDEDOR))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Cancelado\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(pedidos);
+    }
+    @Test void vendedorNoConfirmaPago() throws Exception {
+        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.VENDEDOR))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Confirmado\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(pedidos);
+    }
+    @Test void adminPuedeSolicitarCancelacion() throws Exception {
+        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.ADMINISTRADOR))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Cancelado\"}"))
+                .andExpect(status().isOk());
+        verify(pedidos).cambiarEstado(1L, "Cancelado");
+    }
+    @Test void clienteNoModificaDespacho() throws Exception {
+        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.CLIENTE))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"En preparación\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(pedidos);
+    }
+    @Test void vendedorRegistraSeguimiento() throws Exception {
+        mvc.perform(patch("/api/v1/boletas/1/seguimiento").header("Authorization", token(Rol.VENDEDOR))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"codigoSeguimiento\":\"DEMO123\"}"))
+                .andExpect(status().isOk());
+        verify(pedidos).actualizarSeguimiento(1L, "DEMO123");
+    }
+}

@@ -63,8 +63,13 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/productos/**", "/api/v1/categorias/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/envios/tarifas", "/api/v1/envios/tarifas/**").permitAll()
                         .requestMatchers("/api/v1/envios/**").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/productos", "/api/v1/productos/con-imagenes").hasAnyRole("ADMINISTRADOR", "VENDEDOR")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/productos/{id}", "/api/v1/productos/{id}/con-imagenes").hasAnyRole("ADMINISTRADOR", "VENDEDOR")
+                        // DELETE actual desactiva el producto; no elimina su historial.
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/productos/{id}").hasAnyRole("ADMINISTRADOR", "VENDEDOR")
+                        .requestMatchers("/api/v1/descuentos", "/api/v1/descuentos/**").hasAnyRole("ADMINISTRADOR", "VENDEDOR")
                         .requestMatchers("/api/v1/productos/**", "/api/v1/categorias/**",
-                                "/api/v1/usuarios/**", "/api/v1/descuentos", "/api/v1/descuentos/**").hasRole("ADMINISTRADOR")
+                                "/api/v1/usuarios", "/api/v1/usuarios/**").hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/boletas/mias").authenticated();
                     if (pedidosPrueba) {
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/boletas").hasRole("CLIENTE");
@@ -72,6 +77,8 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/boletas").denyAll();
                     }
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/boletas", "/api/v1/boletas/**")
+                            .hasAnyRole("ADMINISTRADOR", "VENDEDOR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/boletas/{id}/estado", "/api/v1/boletas/{id}/seguimiento")
                             .hasAnyRole("ADMINISTRADOR", "VENDEDOR")
                         .requestMatchers("/api/v1/boletas/**").hasRole("ADMINISTRADOR")
                         .anyRequest().authenticated();

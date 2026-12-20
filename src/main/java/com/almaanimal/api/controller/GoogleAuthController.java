@@ -28,31 +28,24 @@ public class GoogleAuthController {
     private final UsuarioRepository usuarioRepository;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
-
     public GoogleAuthController(GoogleTokenService googleTokenService,
-            GoogleRegistroService googleRegistroService,
-            UsuarioRepository usuarioRepository, JwtService jwtService, PasswordEncoder passwordEncoder) {
+            GoogleRegistroService googleRegistroService, UsuarioRepository usuarioRepository,
+            JwtService jwtService, PasswordEncoder passwordEncoder) {
         this.googleTokenService = googleTokenService;
         this.googleRegistroService = googleRegistroService;
         this.usuarioRepository = usuarioRepository;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
     }
-
-    @PostMapping
-    @Transactional
+    @PostMapping @Transactional
     @Operation(summary = "Iniciar sesión o vincular Google con contraseña (solo Cliente)")
     public AuthResponse iniciarSesion(@Valid @RequestBody GoogleLoginRequest request) {
-        GoogleTokenService.Identidad identidad = googleTokenService.verificar(request.credential());
+        var identidad = googleTokenService.verificar(request.credential());
         Usuario usuario = usuarioRepository.findByGoogleSub(identidad.sub()).orElse(null);
         if (usuario == null) {
-            // Bloqueo de fila para que dos vinculaciones simultáneas no sobrescriban el sub.
             usuario = usuarioRepository.buscarCorreoParaVincular(identidad.correo())
-                    .orElseThrow(() -> new BusinessException(
-                            "No existe una cuenta con este correo. Completa tu registro.", HttpStatus.NOT_FOUND));
-            if (usuario.getRol() != Rol.CLIENTE) {
-                throw new BusinessException("Para esta cuenta utiliza el inicio de sesión tradicional", HttpStatus.FORBIDDEN);
-            }
+                    .orElseThrow(() -> new BusinessException("No existe una cuenta con este correo. Completa tu registro.", HttpStatus.NOT_FOUND));
+            verificarAcceso(usuario);
             if (usuario.getGoogleSub() != null && !identidad.sub().equals(usuario.getGoogleSub())) {
                 throw new BusinessException("La cuenta ya está vinculada a otra identidad de Google. Contacta con soporte.", HttpStatus.FORBIDDEN);
             }
@@ -67,19 +60,17 @@ public class GoogleAuthController {
                 usuarioRepository.saveAndFlush(usuario);
             }
         }
-        if (usuario.getRol() != Rol.CLIENTE) {
-            throw new BusinessException("Para esta cuenta utiliza el inicio de sesión tradicional", HttpStatus.FORBIDDEN);
-        }
+        verificarAcceso(usuario);
         if (!identidad.correo().equalsIgnoreCase(usuario.getCorreo())) {
             throw new BusinessException("El correo de Google cambió. Contacta con soporte.", HttpStatus.FORBIDDEN);
         }
         return new AuthResponse(jwtService.generar(usuario), UsuarioResponse.from(usuario));
     }
-
-    @PostMapping("/registro")
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Registrar una cuenta Cliente con Google")
-    public AuthResponse registrar(@Valid @RequestBody GoogleRegistroRequest request) {
-        return googleRegistroService.registrar(request);
+    private void verificarAcceso(Usuario u) {
+        if (u.isBloqueado()) throw new BusinessException("No se puede iniciar sesión con esta cuenta. Contacta con soporte.", HttpStatus.FORBIDDEN);
+        if (u.getRol() != Rol.CLIENTE) throw new BusinessException("Para esta cuenta utiliza el inicio de sesión tradicional", HttpStatus.FORBIDDEN);
     }
+    @PostMapping("/registro") @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Registrar una cuenta Cliente con Google")
+    public AuthResponse registrar(@Valid @RequestBody GoogleRegistroRequest request) { return googleRegistroService.registrar(request); }
 }

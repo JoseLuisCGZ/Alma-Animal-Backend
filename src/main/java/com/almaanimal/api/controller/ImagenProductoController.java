@@ -22,9 +22,9 @@ public class ImagenProductoController {
     @GetMapping("/{id}/imagenes")
     @Operation(summary = "Consultar galería del producto")
     public List<ImagenProductoService.Foto> listar(@PathVariable String id, Authentication auth) {
-        boolean admin = auth != null && auth.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMINISTRADOR".equals(a.getAuthority()));
-        return servicio.listar(id, admin);
+        boolean equipo = auth != null && auth.isAuthenticated() && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMINISTRADOR".equals(a.getAuthority()) || "ROLE_VENDEDOR".equals(a.getAuthority()));
+        return servicio.listar(id, equipo);
     }
 
     @GetMapping(value = "/imagenes/{fotoId}", produces = MediaType.IMAGE_JPEG_VALUE)
@@ -34,10 +34,9 @@ public class ImagenProductoController {
                 .cacheControl(CacheControl.noStore()).body(servicio.obtenerFoto(fotoId));
     }
 
-    // SecurityConfig ya limita las escrituras bajo /api/v1/productos/** al Administrador.
     @PostMapping(value = "/con-imagenes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Crear producto con fotografías (Administrador)")
+    @Operation(summary = "Crear producto con fotografías (Administrador y Vendedor)")
     public ProductoResponse crear(@Valid @RequestPart("producto") ProductoRequest producto,
             @RequestPart("orden") List<String> orden,
             @RequestPart(value = "archivos", required = false) List<MultipartFile> archivos) {
@@ -45,7 +44,7 @@ public class ImagenProductoController {
     }
 
     @PutMapping(value = "/{id}/con-imagenes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Actualizar producto y galería (Administrador)")
+    @Operation(summary = "Actualizar producto y galería (Administrador y Vendedor)")
     public ProductoResponse actualizar(@PathVariable String id,
             @Valid @RequestPart("producto") ProductoRequest producto,
             @RequestPart("orden") List<String> orden,

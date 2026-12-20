@@ -11,21 +11,16 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/descuentos")
-@Tag(name = "Descuentos", description = "Administración de cupones (solo administrador)")
+@Tag(name = "Descuentos", description = "Administración de cupones (Administrador y Vendedor)")
 public class DescuentoController {
     private final DescuentoService service;
     public DescuentoController(DescuentoService service) { this.service = service; }
-
     @GetMapping
     public List<DescuentoResponse> listar() { return service.listar(); }
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
-    public DescuentoResponse crear(@Valid @RequestBody DescuentoRequest r) {
-        return service.crear(r);
-    }
+    public DescuentoResponse crear(@Valid @RequestBody DescuentoRequest r) { return service.crear(r); }
     @PutMapping("/{id}")
-    public DescuentoResponse actualizar(@PathVariable Long id, @Valid @RequestBody DescuentoRequest r) {
-        return service.actualizar(id, r);
-    }
+    public DescuentoResponse actualizar(@PathVariable Long id, @Valid @RequestBody DescuentoRequest r) { return service.actualizar(id, r); }
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void desactivar(@PathVariable Long id) { service.desactivar(id); }
 }

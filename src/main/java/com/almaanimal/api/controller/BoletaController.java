@@ -4,6 +4,7 @@ import com.almaanimal.api.dto.BoletaRequest;
 import com.almaanimal.api.dto.BoletaResponse;
 import com.almaanimal.api.dto.EstadoRequest;
 import com.almaanimal.api.dto.SeguimientoRequest;
+import com.almaanimal.api.exception.BusinessException;
 import com.almaanimal.api.service.BoletaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,24 +19,17 @@ import org.springframework.web.bind.annotation.*;
 @Tag(name = "Pedidos", description = "Gestión de pedidos de Alma Animal")
 public class BoletaController {
     private final BoletaService boletaService;
+    public BoletaController(BoletaService boletaService) { this.boletaService = boletaService; }
 
-    public BoletaController(BoletaService boletaService) {
-        this.boletaService = boletaService;
-    }
-
-    @Operation(summary = "Crear pedido pendiente de pago (pruebas locales)",
-            description = "Reserva inventario y calcula el despacho. Solo disponible en modo de pruebas locales.")
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Crear pedido pendiente de pago (pruebas locales)", description = "Reserva inventario y calcula el despacho. Solo disponible en modo de pruebas locales.")
+    @PostMapping @ResponseStatus(HttpStatus.CREATED)
     public BoletaResponse crear(@Valid @RequestBody BoletaRequest request, Authentication autenticacion) {
         return boletaService.crear(request, autenticacion.getName());
     }
 
     @Operation(summary = "Mis pedidos")
     @GetMapping("/mias")
-    public List<BoletaResponse> mias(Authentication autenticacion) {
-        return boletaService.listarPorCorreo(autenticacion.getName());
-    }
+    public List<BoletaResponse> mias(Authentication autenticacion) { return boletaService.listarPorCorreo(autenticacion.getName()); }
 
     @Operation(summary = "Listar todos los pedidos (Administrador y Vendedor)")
     @GetMapping
@@ -45,16 +39,20 @@ public class BoletaController {
     @GetMapping("/{id}")
     public BoletaResponse obtener(@PathVariable Long id) { return boletaService.obtener(id); }
 
-    @Operation(summary = "Cambiar estado (Administrador)",
-            description = "Cancela pedidos pendientes o avanza pedidos confirmados. No confirma pagos.")
+    @Operation(summary = "Cambiar estado de despacho (Administrador y Vendedor)", description = "Solo Administrador cancela reservas. Ningún rol confirma pagos manualmente.")
     @PatchMapping("/{id}/estado")
-    public BoletaResponse cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoRequest request) {
+    public BoletaResponse cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoRequest request, Authentication auth) {
+        boolean admin = auth != null && auth.isAuthenticated() && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMINISTRADOR".equals(a.getAuthority()));
+        if (!admin && !List.of("En preparación", "Enviado", "Entregado").contains(request.estado())) {
+            throw new BusinessException("Solo la administración puede cancelar reservas. No tienes permisos para este estado.", HttpStatus.FORBIDDEN);
+        }
         return boletaService.cambiarEstado(id, request.estado());
     }
-    @Operation(summary = "Registrar seguimiento del despacho (Administrador)")
+
+    @Operation(summary = "Registrar seguimiento del despacho (Administrador y Vendedor)")
     @PatchMapping("/{id}/seguimiento")
-    public BoletaResponse actualizarSeguimiento(@PathVariable Long id,
-                                               @Valid @RequestBody SeguimientoRequest r) {
+    public BoletaResponse actualizarSeguimiento(@PathVariable Long id, @Valid @RequestBody SeguimientoRequest r) {
         return boletaService.actualizarSeguimiento(id, r.codigoSeguimiento());
     }
 }
