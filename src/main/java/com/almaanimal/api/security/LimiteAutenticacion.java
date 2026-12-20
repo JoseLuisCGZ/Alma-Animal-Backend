@@ -10,7 +10,9 @@ import java.util.function.LongSupplier;
 final class LimiteAutenticacion {
     enum Operacion {
         LOGIN(15, Duration.ofMinutes(5)),
-        REGISTRO(5, Duration.ofMinutes(10));
+        REGISTRO(5, Duration.ofMinutes(10)),
+        CORREO(5, Duration.ofMinutes(10)),
+        CONFIRMAR(10, Duration.ofMinutes(10));
 
         final int maximo;
         final long ventana;

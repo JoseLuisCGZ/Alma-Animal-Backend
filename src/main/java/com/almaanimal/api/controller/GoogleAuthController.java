@@ -69,6 +69,7 @@ public class GoogleAuthController {
     private void verificarAcceso(Usuario u) {
         if (u.isBloqueado()) throw new BusinessException("No se puede iniciar sesión con esta cuenta. Contacta con soporte.", HttpStatus.FORBIDDEN);
         if (u.getRol() != Rol.CLIENTE) throw new BusinessException("Para esta cuenta utiliza el inicio de sesión tradicional", HttpStatus.FORBIDDEN);
+        if (!u.isCorreoVerificado()) throw new BusinessException("Activa primero tu cuenta mediante el correo de Alma Animal", HttpStatus.FORBIDDEN);
     }
     @PostMapping("/registro") @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Registrar una cuenta Cliente con Google")

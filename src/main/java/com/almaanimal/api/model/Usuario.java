@@ -37,6 +37,8 @@ public class Usuario {
     private String direccion;
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro;
+    @Column(name = "correo_verificado", nullable = false)
+    private boolean correoVerificado;
     @Column(nullable = false)
     private boolean bloqueado;
     @Column(name = "version_sesion", nullable = false)
@@ -72,6 +74,14 @@ public class Usuario {
     public void setDireccion(String direccion) { this.direccion = direccion; }
     public LocalDateTime getFechaRegistro() { return fechaRegistro; }
     public void setFechaRegistro(LocalDateTime fechaRegistro) { this.fechaRegistro = fechaRegistro; }
+    public boolean isCorreoVerificado() { return correoVerificado; }
+    public void marcarCorreoVerificado() { correoVerificado = true; }
+    public boolean accesoHabilitado() { return !bloqueado && (rol != Rol.CLIENTE || correoVerificado); }
+    public void establecerClaveVerificada(String hash) {
+        contrasenaHash = java.util.Objects.requireNonNull(hash);
+        correoVerificado = true;
+        versionSesion = Math.incrementExact(versionSesion);
+    }
     public boolean isBloqueado() { return bloqueado; }
     public long getVersionSesion() { return versionSesion; }
     public void cambiarBloqueo(boolean valor) {

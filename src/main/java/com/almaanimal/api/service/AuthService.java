@@ -31,6 +31,9 @@ public class AuthService {
         if (u.isBloqueado() || !passwordEncoder.matches(request.contrasena(), u.getContrasenaHash())) {
             throw new BadCredentialsException(MENSAJE_CREDENCIALES);
         }
+        if (!u.accesoHabilitado()) {
+            throw new BadCredentialsException("Verifica tu correo mediante el enlace de activación o recuperación de cuenta");
+        }
         return new AuthResponse(jwtService.generar(u), UsuarioResponse.from(u));
     }
     public AuthResponse renovar(String token) {

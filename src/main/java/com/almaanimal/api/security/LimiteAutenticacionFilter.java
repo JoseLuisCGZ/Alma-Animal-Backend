@@ -28,6 +28,8 @@ public final class LimiteAutenticacionFilter extends OncePerRequestFilter {
         LimiteAutenticacion.Operacion operacion = switch (ruta) {
             case "/api/v1/auth/login", "/api/v1/auth/google" -> LimiteAutenticacion.Operacion.LOGIN;
             case "/api/v1/auth/registro", "/api/v1/auth/google/registro" -> LimiteAutenticacion.Operacion.REGISTRO;
+            case "/api/v1/auth/correo/solicitar" -> LimiteAutenticacion.Operacion.CORREO;
+            case "/api/v1/auth/correo/confirmar" -> LimiteAutenticacion.Operacion.CONFIRMAR;
             default -> null;
         };
         if (operacion == null) {

@@ -40,7 +40,7 @@ class PermisosEquipoTest {
     private String token(Rol rol) {
         String correo = rol.name().toLowerCase(java.util.Locale.ROOT) + "@example.com";
         Usuario usuario = new Usuario();
-        usuario.setId(1L); usuario.setCorreo(correo); usuario.setRol(rol);
+        usuario.setId(1L); usuario.setCorreo(correo); usuario.setRol(rol); usuario.marcarCorreoVerificado();
         Claims claims = mock(Claims.class);
         when(claims.getSubject()).thenReturn(correo);
         when(claims.get("rol", String.class)).thenReturn(rol.name());

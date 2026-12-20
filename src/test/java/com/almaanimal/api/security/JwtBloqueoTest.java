@@ -15,7 +15,7 @@ import static org.mockito.Mockito.*;
 class JwtBloqueoTest {
     private final JwtService jwt = new JwtService("clave-de-prueba-con-mas-de-treinta-y-dos-caracteres-123",60);
     private Usuario cliente() {
-        Usuario u=new Usuario(); u.setId(1L); u.setCorreo("demo@example.com"); u.setRol(Rol.CLIENTE); return u;
+        Usuario u=new Usuario(); u.setId(1L); u.setCorreo("demo@example.com"); u.setRol(Rol.CLIENTE); u.marcarCorreoVerificado(); return u;
     }
     @Test void bloqueoYRehabilitacionInvalidanTokenAnterior() {
         Usuario u=cliente(); var claims=jwt.leer(jwt.generar(u));

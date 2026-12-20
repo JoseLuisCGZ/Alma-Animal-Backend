@@ -44,6 +44,7 @@ public class GoogleRegistroService {
         u.setNombre(r.nombre().trim());
         u.setApellidos(r.apellidos().trim());
         u.setRol(Rol.CLIENTE);
+        u.marcarCorreoVerificado();
         byte[] bytes = new byte[32];
         ALEATORIO.nextBytes(bytes);
         u.setContrasenaHash(passwordEncoder.encode(Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)));

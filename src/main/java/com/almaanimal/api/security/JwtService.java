@@ -22,7 +22,7 @@ public class JwtService {
         expiracionMs = minutos * 60_000L;
     }
     public static boolean sesionVigente(Usuario u, Claims claims) {
-        if (u.isBloqueado()) return false;
+        if (!u.accesoHabilitado()) return false;
         Object version = claims.get("versionSesion");
         // Tokens anteriores a la migración se aceptan solo si nunca hubo un cambio de bloqueo.
         if (version == null) return u.getVersionSesion() == 0;
@@ -43,7 +43,7 @@ public class JwtService {
         return emitir(usuario, inicio);
     }
     private String emitir(Usuario usuario, long inicio) {
-        if (usuario.isBloqueado()) throw new BadCredentialsException("La cuenta no está disponible");
+        if (!usuario.accesoHabilitado()) throw new BadCredentialsException("La cuenta no está disponible");
         long ahora = System.currentTimeMillis();
         long expiracion = Math.min(ahora + expiracionMs, inicio + MAX_SESION_MS);
         if (expiracion <= ahora) throw new BadCredentialsException("La sesión ha expirado");
