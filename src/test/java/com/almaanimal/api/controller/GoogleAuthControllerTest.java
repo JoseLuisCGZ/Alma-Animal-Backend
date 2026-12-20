@@ -35,7 +35,7 @@ class GoogleAuthControllerTest {
     }
 
     private Usuario clienteSinVinculo() {
-        Usuario u = new Usuario(); u.setId(1L); u.setRol(Rol.CLIENTE);
+        Usuario u = new Usuario(); u.setId(1L); u.setRol(Rol.CLIENTE); u.marcarCorreoVerificado();
         u.setCorreo("demo@example.com"); u.setContrasenaHash("hash-demo");
         when(usuarios.findByGoogleSub("sub-demo")).thenReturn(Optional.empty());
         when(usuarios.buscarCorreoParaVincular("demo@example.com")).thenReturn(Optional.of(u));
@@ -100,14 +100,14 @@ class GoogleAuthControllerTest {
     }
 
     @Test void rechazaCorreoCambiado() {
-        Usuario u = new Usuario(); u.setRol(Rol.CLIENTE); u.setCorreo("otro@example.com");
+        Usuario u = new Usuario(); u.setRol(Rol.CLIENTE); u.marcarCorreoVerificado(); u.setCorreo("otro@example.com");
         when(usuarios.findByGoogleSub("sub-demo")).thenReturn(Optional.of(u));
         assertThrows(BusinessException.class, () -> controlador.iniciarSesion(solicitud));
         verifyNoInteractions(jwt);
     }
 
     @Test void permiteClienteVinculado() {
-        Usuario u = new Usuario(); u.setId(1L); u.setRol(Rol.CLIENTE); u.setCorreo("demo@example.com");
+        Usuario u = new Usuario(); u.setId(1L); u.setRol(Rol.CLIENTE); u.marcarCorreoVerificado(); u.setCorreo("demo@example.com");
         when(usuarios.findByGoogleSub("sub-demo")).thenReturn(Optional.of(u));
         when(jwt.generar(u)).thenReturn("jwt-demo");
         assertNotNull(controlador.iniciarSesion(solicitud));

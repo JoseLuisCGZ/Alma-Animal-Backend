@@ -6,6 +6,7 @@ import com.almaanimal.api.dto.RegistroRequest;
 import com.almaanimal.api.dto.UsuarioResponse;
 
 import com.almaanimal.api.service.AuthService;
+import com.almaanimal.api.service.CuentaCorreoService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,8 +28,11 @@ public class AuthController {
 
     private final AuthService authService;
 
-    public AuthController(AuthService authService) {
+    private final CuentaCorreoService cuentaCorreo;
+
+    public AuthController(AuthService authService, CuentaCorreoService cuentaCorreo) {
         this.authService = authService;
+        this.cuentaCorreo = cuentaCorreo;
     }
 
     @Operation(
@@ -51,7 +55,10 @@ public class AuthController {
     public UsuarioResponse registro(
             @Valid @RequestBody RegistroRequest request
     ) {
-        return authService.registrar(request);
+        cuentaCorreo.validarRegistro(request.correo());
+        UsuarioResponse usuario = authService.registrar(request);
+        cuentaCorreo.solicitar(usuario.correo());
+        return usuario;
     }
 
     @Operation(

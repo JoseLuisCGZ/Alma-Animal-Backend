@@ -44,6 +44,7 @@ class AuthServiceTest {
         usuario.setNombre("Ana");
         usuario.setCorreo("ana@gmail.com");
         usuario.setRol(Rol.CLIENTE);
+        usuario.marcarCorreoVerificado();
         usuario.setContrasenaHash(encoder.encode("secreto123"));
     }
 
