@@ -67,6 +67,23 @@ public class CuentaCorreoService {
         if (!habilitado) throw new BusinessException("El registro por correo no está disponible en este momento", HttpStatus.SERVICE_UNAVAILABLE);
         if (!permitido(correo)) throw new BusinessException(local ? "En pruebas utiliza el correo autorizado" : "Correo no válido", HttpStatus.BAD_REQUEST);
     }
+    // El código nunca se devuelve en la API ni se escribe en logs. El envío ocurre después del commit.
+    public void enviarCodigoRegistro(String direccion, String codigo) {
+        validarRegistro(direccion);
+        try {
+            cola.execute(() -> {
+                try {
+                    SimpleMailMessage mensaje = new SimpleMailMessage();
+                    mensaje.setFrom(desde); mensaje.setTo(direccion);
+                    mensaje.setSubject((local ? "[PRUEBA] " : "") + "Alma Animal - Código de verificación");
+                    mensaje.setText("Alma Animal\n\nTu código de verificación es: " + codigo
+                            + "\n\nVence en 10 minutos. Escríbelo únicamente en la misma página donde iniciaste tu registro. "
+                            + "No lo compartas con nadie. Si no solicitaste el registro, ignora este mensaje.");
+                    correo.getObject().send(mensaje);
+                } catch (RuntimeException ex) { LOG.warn("No se pudo enviar el código de registro ({})", ex.getClass().getSimpleName()); }
+            });
+        } catch (RejectedExecutionException ex) { LOG.warn("Cola de correo ocupada; solicita un código nuevo más tarde"); }
+    }
     public void solicitar(String direccion) {
         if (!habilitado || !permitido(direccion)) return;
         try { cola.execute(() -> prepararYEnviar(normalizar(direccion))); }
