@@ -4,6 +4,8 @@ import com.almaanimal.api.model.Usuario;
 import com.almaanimal.api.model.Rol;
 import com.almaanimal.api.repository.UsuarioRepository;
 import java.util.Optional;
+import jakarta.servlet.http.Cookie;
+import org.springframework.mock.env.MockEnvironment;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -30,7 +32,7 @@ class JwtBloqueoTest {
         Usuario u=cliente(); String token=jwt.generar(u);
         UsuarioRepository repo=mock(UsuarioRepository.class);
         when(repo.findByCorreoIgnoreCase(u.getCorreo())).thenReturn(Optional.of(u));
-        JwtAuthFilter filtro=new JwtAuthFilter(jwt,repo);
+        JwtAuthFilter filtro=new JwtAuthFilter(jwt,repo,new MockEnvironment().withProperty("spring.profiles.active","prod"));
         try {
             assertTrue(autentica(filtro,token));
             u.cambiarBloqueo(true); assertFalse(autentica(filtro,token));
@@ -40,7 +42,7 @@ class JwtBloqueoTest {
     }
     private boolean autentica(JwtAuthFilter filtro,String token) throws Exception {
         SecurityContextHolder.clearContext();
-        MockHttpServletRequest request=new MockHttpServletRequest(); request.addHeader("Authorization","Bearer "+token);
+        MockHttpServletRequest request=new MockHttpServletRequest(); request.setCookies(new Cookie("__Host-alma_session",token));
         filtro.doFilter(request,new MockHttpServletResponse(),(req,res)->{});
         return SecurityContextHolder.getContext().getAuthentication()!=null;
     }

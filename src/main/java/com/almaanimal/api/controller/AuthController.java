@@ -12,6 +12,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.core.env.Environment;
+import com.almaanimal.api.security.CookiesSesion;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -29,15 +32,17 @@ public class AuthController {
     private final AuthService authService;
 
     private final CuentaCorreoService cuentaCorreo;
+    private final Environment entorno;
 
-    public AuthController(AuthService authService, CuentaCorreoService cuentaCorreo) {
+    public AuthController(AuthService authService, CuentaCorreoService cuentaCorreo, Environment entorno) {
+        this.entorno = entorno;
         this.authService = authService;
         this.cuentaCorreo = cuentaCorreo;
     }
 
     @Operation(
             summary = "Iniciar sesión",
-            description = "Devuelve un JWT y los datos del usuario"
+            description = "Establece una cookie HttpOnly y devuelve los datos del usuario"
     )
     @PostMapping("/login")
     public AuthResponse login(
@@ -68,20 +73,10 @@ public class AuthController {
     )
     @PostMapping("/renovar")
     public AuthResponse renovar(
-            @RequestHeader(
-                    value = "Authorization",
-                    required = false
-            ) String authorization
+            HttpServletRequest request
     ) {
-        if (authorization == null ||
-                !authorization.startsWith("Bearer ")) {
-            throw new BadCredentialsException(
-                    "Debes enviar un token Bearer válido"
-            );
-        }
-
-        return authService.renovar(
-                authorization.substring(7)
-        );
+        String token = CookiesSesion.leer(request, entorno);
+        if (token == null) throw new BadCredentialsException("Debes iniciar sesión");
+        return authService.renovar(token);
     }
 }

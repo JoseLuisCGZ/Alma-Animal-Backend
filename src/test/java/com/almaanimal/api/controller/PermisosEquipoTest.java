@@ -9,6 +9,7 @@ import com.almaanimal.api.security.JwtService;
 import com.almaanimal.api.service.*;
 import io.jsonwebtoken.Claims;
 import java.util.Optional;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -47,23 +48,23 @@ class PermisosEquipoTest {
         when(claims.get("uid")).thenReturn(1L);
         when(jwt.leer(rol.name())).thenReturn(claims);
         when(usuarios.findByCorreoIgnoreCase(correo)).thenReturn(Optional.of(usuario));
-        return "Bearer " + rol.name();
+        return rol.name();
     }
 
     @Test void vendedorConsultaInventarioCompleto() throws Exception {
-        mvc.perform(get("/api/v1/productos").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/productos").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR)))).andExpect(status().isOk());
         verify(productos).listarTodos();
     }
     @Test void vendedorConsultaGaleriaAdministrativa() throws Exception {
-        mvc.perform(get("/api/v1/productos/demo/imagenes").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/productos/demo/imagenes").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR)))).andExpect(status().isOk());
         verify(imagenes).listar("demo", true);
     }
     @Test void vendedorDesactivaProducto() throws Exception {
-        mvc.perform(delete("/api/v1/productos/demo").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/v1/productos/demo").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")).andExpect(status().isNoContent());
         verify(productos).eliminar("demo");
     }
     @Test void clienteNoDesactivaProducto() throws Exception {
-        mvc.perform(delete("/api/v1/productos/demo").header("Authorization", token(Rol.CLIENTE))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/productos/demo").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")).andExpect(status().isForbidden());
         verifyNoInteractions(productos);
     }
     @Test void visitanteConsultaCatalogoPublico() throws Exception {
@@ -71,68 +72,84 @@ class PermisosEquipoTest {
         verify(productos).listar();
     }
     @Test void vendedorCreaCupon() throws Exception {
-        mvc.perform(post("/api/v1/descuentos").header("Authorization", token(Rol.VENDEDOR))
+        mvc.perform(post("/api/v1/descuentos").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"codigo\":\"DEMO10\",\"porcentaje\":10,\"activo\":true}"))
                 .andExpect(status().isCreated());
         verify(descuentos).crear(any());
     }
     @Test void clienteNoListaCuponesInternos() throws Exception {
-        mvc.perform(get("/api/v1/descuentos").header("Authorization", token(Rol.CLIENTE))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/descuentos").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE)))).andExpect(status().isForbidden());
         verifyNoInteractions(descuentos);
     }
     @Test void vendedorNoAdministraUsuarios() throws Exception {
-        mvc.perform(get("/api/v1/usuarios").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/usuarios").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR)))).andExpect(status().isForbidden());
         verifyNoInteractions(usuarioService);
     }
     @Test void vendedorNoConfiguraTarifas() throws Exception {
-        mvc.perform(get("/api/v1/envios/admin/tarifas").header("Authorization", token(Rol.VENDEDOR))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/envios/admin/tarifas").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR)))).andExpect(status().isForbidden());
         verifyNoInteractions(envios);
     }
     @Test void vendedorAvanzaDespacho() throws Exception {
-        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.VENDEDOR))
+        mvc.perform(patch("/api/v1/boletas/1/estado").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"En preparación\"}"))
                 .andExpect(status().isOk());
         verify(pedidos).cambiarEstado(1L, "En preparación");
     }
     @Test void vendedorNoCancelaReserva() throws Exception {
-        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.VENDEDOR))
+        mvc.perform(patch("/api/v1/boletas/1/estado").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Cancelado\"}"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(pedidos);
     }
     @Test void vendedorNoConfirmaPago() throws Exception {
-        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.VENDEDOR))
+        mvc.perform(patch("/api/v1/boletas/1/estado").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Confirmado\"}"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(pedidos);
     }
     @Test void adminPuedeSolicitarCancelacion() throws Exception {
-        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.ADMINISTRADOR))
+        mvc.perform(patch("/api/v1/boletas/1/estado").cookie(new Cookie("__Host-alma_session", token(Rol.ADMINISTRADOR))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Cancelado\"}"))
                 .andExpect(status().isOk());
         verify(pedidos).cambiarEstado(1L, "Cancelado");
     }
     @Test void clienteNoModificaDespacho() throws Exception {
-        mvc.perform(patch("/api/v1/boletas/1/estado").header("Authorization", token(Rol.CLIENTE))
+        mvc.perform(patch("/api/v1/boletas/1/estado").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"En preparación\"}"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(pedidos);
     }
     @Test void vendedorRegistraSeguimiento() throws Exception {
-        mvc.perform(patch("/api/v1/boletas/1/seguimiento").header("Authorization", token(Rol.VENDEDOR))
+        mvc.perform(patch("/api/v1/boletas/1/seguimiento").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"codigoSeguimiento\":\"DEMO123\"}"))
                 .andExpect(status().isOk());
         verify(pedidos).actualizarSeguimiento(1L, "DEMO123");
     }
+    @Test void cookieSinCsrfNoPuedeDesactivarProducto() throws Exception {
+        mvc.perform(delete("/api/v1/productos/demo").cookie(new Cookie("__Host-alma_session",token(Rol.VENDEDOR))))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(productos);
+    }
+    @Test void csrfIncorrectoNoPuedeDesactivarProducto() throws Exception {
+        mvc.perform(delete("/api/v1/productos/demo").cookie(new Cookie("__Host-alma_session",token(Rol.VENDEDOR)))
+                .cookie(new Cookie("__Host-alma_csrf","csrf-demo")).header("X-XSRF-TOKEN","otro"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(productos);
+    }
+    @Test void bearerYaNoAutorizaAcceso() throws Exception {
+        mvc.perform(get("/api/v1/usuarios").header("Authorization","Bearer "+token(Rol.ADMINISTRADOR)))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(usuarioService);
+    }
     @Test void registroAntiguoNoPuedeSaltarseCodigo() throws Exception {
-        mvc.perform(post("/api/v1/auth/registro").header("Authorization", token(Rol.CLIENTE))
+        mvc.perform(post("/api/v1/auth/registro").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
                 .contentType(MediaType.APPLICATION_JSON).content("{}")) .andExpect(status().isForbidden());
     }
     @Test void documentacionNoDisponibleParaVisitantesEnProduccion() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
     }
     @Test void swaggerNoDisponibleNiParaAdminEnProduccion() throws Exception {
-        mvc.perform(get("/swagger-ui/index.html").header("Authorization", token(Rol.ADMINISTRADOR)))
+        mvc.perform(get("/swagger-ui/index.html").cookie(new Cookie("__Host-alma_session", token(Rol.ADMINISTRADOR))))
                 .andExpect(status().isForbidden());
     }
 }

@@ -84,6 +84,7 @@ public class Usuario {
     }
     public boolean isBloqueado() { return bloqueado; }
     public long getVersionSesion() { return versionSesion; }
+    public void revocarSesiones() { versionSesion = Math.incrementExact(versionSesion); }
     public void cambiarBloqueo(boolean valor) {
         if (bloqueado != valor) {
             bloqueado = valor;

@@ -13,24 +13,27 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.core.env.Environment;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UsuarioRepository usuarioRepository;
-    public JwtAuthFilter(JwtService jwtService, UsuarioRepository usuarioRepository) {
+    private final Environment entorno;
+    public JwtAuthFilter(JwtService jwtService, UsuarioRepository usuarioRepository, Environment entorno) {
+        this.entorno = entorno;
         this.jwtService = jwtService;
         this.usuarioRepository = usuarioRepository;
     }
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String cabecera = request.getHeader("Authorization");
-        if (cabecera != null && cabecera.startsWith("Bearer ")) {
+        String token = CookiesSesion.leer(request, entorno);
+        if (token != null) {
             SecurityContextHolder.clearContext();
             try {
-                Claims claims = jwtService.leer(cabecera.substring(7));
+                Claims claims = jwtService.leer(token);
                 String correo = claims.getSubject(), rol = claims.get("rol", String.class);
                 Object id = claims.get("uid");
                 if (correo != null && rol != null && id instanceof Number n) {
