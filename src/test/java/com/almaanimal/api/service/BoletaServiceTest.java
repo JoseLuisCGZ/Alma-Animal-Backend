@@ -27,6 +27,7 @@ class BoletaServiceTest {
     @Mock TarifaEnvioService tarifaEnvioService;
     @InjectMocks BoletaService servicio;
     private static final String CORREO = "cliente@example.com";
+    private static final String CLAVE = "5ec16f32-b3d4-4cd6-8a12-ff031cecc99a";
 
     private Usuario usuario() {
         Usuario u = new Usuario();
@@ -51,7 +52,7 @@ class BoletaServiceTest {
     }
     private BoletaRequest solicitud(List<ItemRequest> items, String cupon) {
         return new BoletaRequest("Cliente Demo", CORREO, null,
-                "Región Metropolitana", "Santiago", "Dirección ficticia", items, cupon);
+                "Región Metropolitana", "Santiago", "Dirección ficticia", items, cupon, CLAVE);
     }
     private BoletaRequest solicitud(int cantidad) {
         return solicitud(List.of(new ItemRequest("floral-prueba", cantidad)), null);
@@ -121,10 +122,12 @@ class BoletaServiceTest {
         verify(productoRepository, times(1)).buscarParaActualizarStock(p.getId());
     }
     @Test void rechazaCuponHeredado() {
+        prepararUsuario();
         when(descuentoRepository.findByCodigo("AQUA10")).thenReturn(Optional.empty());
         assertThrows(BusinessException.class, () -> servicio.crear(
                 solicitud(List.of(new ItemRequest("floral-prueba", 1)), "AQUA10"), CORREO));
-        verifyNoInteractions(boletaRepository, productoRepository, usuarioRepository);
+        verify(boletaRepository, never()).save(any());
+        verifyNoInteractions(productoRepository);
     }
     @Test void rechazaPedidoVacio() {
         prepararUsuario();
@@ -218,18 +221,22 @@ class BoletaServiceTest {
     }
 
     @Test void rechazaCuponDesactivado() {
+        prepararUsuario();
         Descuento d = new Descuento(); d.setActivo(false); d.setPorcentaje(10);
         when(descuentoRepository.findByCodigo("ALMA10")).thenReturn(Optional.of(d));
         assertThrows(BusinessException.class, () -> servicio.crear(
                 solicitud(List.of(new ItemRequest("floral-prueba", 1)), "ALMA10"), CORREO));
-        verifyNoInteractions(boletaRepository, productoRepository, usuarioRepository);
+        verify(boletaRepository, never()).save(any());
+        verifyNoInteractions(productoRepository);
     }
     @Test void rechazaCuponVencido() {
+        prepararUsuario();
         Descuento d = new Descuento(); d.setPorcentaje(10); d.setFechaFin(LocalDateTime.of(2000, 1, 1, 0, 0));
         when(descuentoRepository.findByCodigo("ALMA10")).thenReturn(Optional.of(d));
         assertThrows(BusinessException.class, () -> servicio.crear(
                 solicitud(List.of(new ItemRequest("floral-prueba", 1)), "ALMA10"), CORREO));
-        verifyNoInteractions(boletaRepository, productoRepository, usuarioRepository);
+        verify(boletaRepository, never()).save(any());
+        verifyNoInteractions(productoRepository);
     }
     @Test void reservaVencidaReponeSoloUnaVez() {
         LocalDateTime ahora = LocalDateTime.of(2026, 12, 2, 10, 0);
@@ -257,7 +264,7 @@ class BoletaServiceTest {
         when(tarifaEnvioService.cotizar("Región Metropolitana"))
                 .thenThrow(new BusinessException("Sin tarifa", org.springframework.http.HttpStatus.BAD_REQUEST));
         assertThrows(BusinessException.class, () -> servicio.crear(solicitud(1), CORREO));
-        verifyNoInteractions(productoRepository, boletaRepository);
+        verify(boletaRepository, never()).save(any()); verifyNoInteractions(productoRepository);
     }
     @Test void impideDespacharSinSeguimiento() {
         prepararPedido(pedido("En preparación", producto(3)));
@@ -324,6 +331,68 @@ class BoletaServiceTest {
                 new ItemRequest("FLORAL-PRUEBA", 3)), null), CORREO);
         assertEquals(5, p.getStock()); assertEquals(1, r.detalles().size());
         verify(productoRepository, times(1)).buscarParaActualizarStock(p.getId());
+    }
+    @Test void rechazaSolicitudSinClave() {
+        BoletaRequest r = new BoletaRequest("Demo", CORREO, null, "Metropolitana", "Santiago", "Demo",
+                List.of(new ItemRequest("floral-prueba", 1)), null, null);
+        BusinessException ex = assertThrows(BusinessException.class, () -> servicio.crear(r, CORREO));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verifyNoInteractions(usuarioRepository, boletaRepository, productoRepository, descuentoRepository, tarifaEnvioService);
+    }
+    @Test void reintentoDevuelvePedidoSinReservarNiConsultarCuponOtraVez() {
+        prepararUsuario(); prepararTarifa(); Producto p = producto(5); prepararProducto(p); prepararGuardado();
+        Descuento d = new Descuento(); d.setCodigo("ALMA10"); d.setPorcentaje(10);
+        when(descuentoRepository.findByCodigo("ALMA10")).thenReturn(Optional.of(d));
+        BoletaRequest r = solicitud(List.of(new ItemRequest(p.getId(), 2)), "alma10");
+        BoletaResponse primero = servicio.crear(r, CORREO);
+        var cap = org.mockito.ArgumentCaptor.forClass(Boleta.class);
+        verify(boletaRepository).save(cap.capture());
+        Boleta guardado = cap.getValue(); guardado.setId(42L);
+        assertEquals(CLAVE, guardado.getSolicitudId());
+        assertEquals(64, guardado.getSolicitudHuella().length());
+        when(boletaRepository.findByUsuarioIdAndSolicitudId(1L, CLAVE)).thenReturn(Optional.of(guardado));
+        BoletaResponse segundo = servicio.crear(r, CORREO);
+        assertEquals(42L, segundo.id()); assertEquals(primero.total(), segundo.total());
+        assertEquals(3, p.getStock());
+        verify(productoRepository, times(1)).buscarParaActualizarStock(p.getId());
+        verify(descuentoRepository, times(1)).findByCodigo("ALMA10");
+        verify(boletaRepository, times(1)).countByUsuarioIdAndEstado(1L, "Pendiente de pago");
+        verify(boletaRepository, times(1)).save(any());
+    }
+    @Test void mismaClaveConOtrasCantidadesSeRechazaSinTocarInventario() {
+        prepararUsuario(); prepararTarifa(); Producto p = producto(5); prepararProducto(p); prepararGuardado();
+        servicio.crear(solicitud(1), CORREO);
+        var cap = org.mockito.ArgumentCaptor.forClass(Boleta.class);
+        verify(boletaRepository).save(cap.capture());
+        when(boletaRepository.findByUsuarioIdAndSolicitudId(1L, CLAVE)).thenReturn(Optional.of(cap.getValue()));
+        BusinessException ex = assertThrows(BusinessException.class, () -> servicio.crear(solicitud(2), CORREO));
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals(4, p.getStock());
+        verify(productoRepository, times(1)).buscarParaActualizarStock(p.getId());
+        verify(boletaRepository, times(1)).save(any());
+    }
+    @Test void recuperacionSoloConsultaPedidoDeLaCuentaAutenticada() {
+        Boleta existente = pedido("Pendiente de pago", producto(3));
+        when(usuarioRepository.findByCorreoIgnoreCase(CORREO)).thenReturn(Optional.of(usuario()));
+        when(boletaRepository.findByUsuarioIdAndSolicitudId(1L, CLAVE)).thenReturn(Optional.of(existente));
+        assertEquals(9L, servicio.recuperarSolicitud(CLAVE, CORREO).id());
+        verify(boletaRepository, never()).save(any()); verifyNoInteractions(productoRepository, tarifaEnvioService, descuentoRepository);
+    }
+    @Test void recuperacionNoExponePedidoDeOtraCuenta() {
+        Usuario otro = usuario(); otro.setId(77L);
+        when(usuarioRepository.findByCorreoIgnoreCase(CORREO)).thenReturn(Optional.of(otro));
+        when(boletaRepository.findByUsuarioIdAndSolicitudId(77L, CLAVE)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> servicio.recuperarSolicitud(CLAVE, CORREO));
+        verify(boletaRepository).findByUsuarioIdAndSolicitudId(77L, CLAVE);
+        verify(boletaRepository, never()).save(any());
+    }
+    @Test void huellaAgrupaProductosYDetectaCambioDeDireccion() {
+        BoletaRequest r = solicitud(2);
+        var cantidades = new java.util.TreeMap<String, Long>(); cantidades.put("floral-prueba", 2L);
+        BoletaRequest otra = new BoletaRequest(r.clienteNombre(), r.clienteCorreo(), r.clienteTelefono(),
+                r.envioRegion(), r.envioComuna(), "Otra dirección", r.items(), r.cupon(), CLAVE);
+        assertNotEquals(BoletaService.huellaSolicitud(r, "", cantidades), BoletaService.huellaSolicitud(otra, "", cantidades));
+        assertEquals(BoletaService.huellaSolicitud(r, "", cantidades), BoletaService.huellaSolicitud(r, "", cantidades));
     }
     @Test void noExpiraReservaConPagoSinResolver() {
         LocalDateTime ahora = LocalDateTime.of(2026, 12, 2, 10, 0);

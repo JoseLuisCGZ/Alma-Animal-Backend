@@ -18,7 +18,18 @@ public record BoletaRequest(
         @Size(max = 300) String envioDireccion,
         @NotEmpty(message = "La compra debe incluir al menos un producto")
         @Size(max = 100) @Valid List<@NotNull ItemRequest> items,
-        @Size(max = 20) String cupon) {
+        @Size(max = 20) String cupon,
+        @NotBlank(message = "La clave de solicitud es obligatoria")
+        @Pattern(regexp = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                message = "Clave de solicitud inválida") String solicitudId) {
+
+    public BoletaRequest(String clienteNombre, String clienteCorreo,
+                         String clienteTelefono, String envioRegion,
+                         String envioComuna, String envioDireccion,
+                         List<ItemRequest> items, String cupon) {
+        this(clienteNombre, clienteCorreo, clienteTelefono, envioRegion,
+             envioComuna, envioDireccion, items, cupon, null);
+    }
 
     public BoletaRequest(String clienteNombre, String clienteCorreo,
                          String clienteTelefono, String envioRegion,

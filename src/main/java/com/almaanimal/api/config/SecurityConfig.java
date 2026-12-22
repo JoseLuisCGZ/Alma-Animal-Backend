@@ -94,6 +94,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/descuentos", "/api/v1/descuentos/**").hasAnyRole("ADMINISTRADOR", "VENDEDOR")
                         .requestMatchers("/api/v1/productos/**", "/api/v1/categorias/**",
                                 "/api/v1/usuarios", "/api/v1/usuarios/**").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/boletas/mias/solicitud/{clave}").hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.GET, "/api/v1/boletas/mias").authenticated();
                     if (pedidosPrueba) {
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/boletas").hasRole("CLIENTE");

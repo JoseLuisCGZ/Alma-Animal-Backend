@@ -63,14 +63,11 @@ public class BoletaService {
     // Solo se habilita en desarrollo hasta completar despacho y pagos.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BoletaResponse crear(BoletaRequest request, String correoUsuario) {
+        if (!claveValida(request.solicitudId())) {
+            throw new BusinessException("Clave de solicitud inválida", HttpStatus.BAD_REQUEST);
+        }
         LocalDateTime ahora = LocalDateTime.now(ZoneId.of("America/Santiago"));
         String codigo = request.cupon() == null ? "" : request.cupon().trim().toUpperCase(Locale.ROOT);
-        Descuento cupon = null;
-        if (!codigo.isEmpty()) {
-            cupon = descuentoRepository.findByCodigo(codigo)
-                    .filter(d -> d.vigenteEn(ahora))
-                    .orElseThrow(() -> new BusinessException("Cupón inválido o no vigente", HttpStatus.BAD_REQUEST));
-        }
 
         // Serializa las nuevas reservas de una misma cuenta, incluso en varias instancias.
         Usuario usuario = usuarioRepository.buscarCorreoParaVincular(correoUsuario)
@@ -108,6 +105,24 @@ public class BoletaService {
             }
         }
 
+        // Se comprueba bajo el bloqueo de usuario, antes de consultar precios, cupones,
+        // límites pendientes o stock. Un reintento de un pedido existente no reserva otra vez.
+        String huella = huellaSolicitud(request, codigo, cantidades);
+        var previo = boletaRepository.findByUsuarioIdAndSolicitudId(usuario.getId(), request.solicitudId());
+        if (previo.isPresent()) {
+            Boleta existente = previo.get();
+            if (!huella.equals(existente.getSolicitudHuella())) {
+                throw new BusinessException("La solicitud ya corresponde a otro pedido. Recupera el pedido anterior.", HttpStatus.CONFLICT);
+            }
+            return BoletaResponse.from(existente);
+        }
+
+        Descuento cupon = null;
+        if (!codigo.isEmpty()) {
+            cupon = descuentoRepository.findByCodigo(codigo)
+                    .filter(d -> d.vigenteEn(ahora))
+                    .orElseThrow(() -> new BusinessException("Cupón inválido o no vigente", HttpStatus.BAD_REQUEST));
+        }
         TarifaEnvioResponse tarifa = tarifaEnvioService.cotizar(request.envioRegion());
         // Incluye pagos en revisión: no se libera inventario por una expiración incierta.
         if (boletaRepository.countByUsuarioIdAndEstado(usuario.getId(), PENDIENTE) >= MAX_PENDIENTES) {
@@ -116,6 +131,8 @@ public class BoletaService {
         }
         Boleta boleta = new Boleta();
         boleta.setUsuario(usuario);
+        boleta.setSolicitudId(request.solicitudId());
+        boleta.setSolicitudHuella(huella);
         boleta.setClienteNombre(request.clienteNombre().trim());
         boleta.setClienteCorreo(request.clienteCorreo().trim());
         boleta.setClienteTelefono(request.clienteTelefono());
@@ -165,6 +182,52 @@ public class BoletaService {
         boleta.setFecha(ahora);
         boleta.setFechaExpiracion(ahora.plusMinutes(30));
         return BoletaResponse.from(boletaRepository.save(boleta));
+    }
+
+    private static boolean claveValida(String clave) {
+        return clave != null && clave.matches("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
+    }
+
+    // Formato v1: campos delimitados por longitud; cantidades agregadas y ordenadas.
+    // No incluye precios del cliente ni valores mutables como stock o tarifa actual.
+    private static void campoHuella(StringBuilder texto, String valor) {
+        if (valor == null) texto.append("-1:");
+        else texto.append(valor.length()).append(':').append(valor);
+    }
+    static String huellaSolicitud(BoletaRequest r, String codigo, Map<String, Long> cantidades) {
+        StringBuilder texto = new StringBuilder("v1:");
+        campoHuella(texto, r.clienteNombre().trim());
+        campoHuella(texto, r.clienteCorreo().trim());
+        campoHuella(texto, r.clienteTelefono());
+        campoHuella(texto, r.envioRegion());
+        campoHuella(texto, r.envioComuna());
+        campoHuella(texto, r.envioDireccion());
+        campoHuella(texto, codigo);
+        cantidades.forEach((id, cantidad) -> {
+            campoHuella(texto, id);
+            campoHuella(texto, cantidad.toString());
+        });
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(texto.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 no disponible", ex);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public BoletaResponse recuperarSolicitud(String clave, String correo) {
+        if (!claveValida(clave)) {
+            throw new BusinessException("Clave de solicitud inválida", HttpStatus.BAD_REQUEST);
+        }
+        Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correo)
+                .orElseThrow(() -> new ResourceNotFoundException("Cuenta no encontrada"));
+        if (usuario.getRol() != Rol.CLIENTE || !usuario.accesoHabilitado()) {
+            throw new BusinessException("La cuenta no está habilitada para comprar", HttpStatus.FORBIDDEN);
+        }
+        return boletaRepository.findByUsuarioIdAndSolicitudId(usuario.getId(), clave)
+                .map(BoletaResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException("No se encontró un pedido para esta solicitud"));
     }
 
     @Transactional(readOnly = true)

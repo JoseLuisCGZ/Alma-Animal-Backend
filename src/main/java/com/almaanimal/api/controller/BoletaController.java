@@ -27,6 +27,12 @@ public class BoletaController {
         return boletaService.crear(request, autenticacion.getName());
     }
 
+    @Operation(summary = "Recuperar una solicitud de compra propia", description = "Consulta de solo lectura; no crea pedidos ni reserva inventario.")
+    @GetMapping("/mias/solicitud/{clave}")
+    public BoletaResponse recuperarSolicitud(@PathVariable String clave, Authentication autenticacion) {
+        return boletaService.recuperarSolicitud(clave, autenticacion.getName());
+    }
+
     @Operation(summary = "Mis pedidos")
     @GetMapping("/mias")
     public List<BoletaResponse> mias(Authentication autenticacion) { return boletaService.listarPorCorreo(autenticacion.getName()); }

@@ -17,6 +17,12 @@ public class Boleta {
     @JoinColumn(name = "usuario_id")
     private Usuario usuario;
 
+    // Solo se guardan en el servidor; no forman parte de BoletaResponse.
+    @Column(name = "solicitud_id", length = 36, updatable = false)
+    private String solicitudId;
+    @Column(name = "solicitud_huella", length = 64, updatable = false)
+    private String solicitudHuella;
+
     @Column(name = "cliente_nombre", length = 150)
     private String clienteNombre;
     @Column(name = "cliente_correo", length = 100)
@@ -66,6 +72,10 @@ public class Boleta {
     public void setId(Long id) { this.id = id; }
     public Usuario getUsuario() { return usuario; }
     public void setUsuario(Usuario usuario) { this.usuario = usuario; }
+    public String getSolicitudId() { return solicitudId; }
+    public void setSolicitudId(String solicitudId) { this.solicitudId = solicitudId; }
+    public String getSolicitudHuella() { return solicitudHuella; }
+    public void setSolicitudHuella(String solicitudHuella) { this.solicitudHuella = solicitudHuella; }
     public String getClienteNombre() { return clienteNombre; }
     public void setClienteNombre(String clienteNombre) { this.clienteNombre = clienteNombre; }
     public String getClienteCorreo() { return clienteCorreo; }
