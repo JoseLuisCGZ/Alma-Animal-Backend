@@ -159,6 +159,11 @@ public class ProductoService {
                         )
                 );
 
+        boolean visible = r.activo() == null ? producto.isActivo() : r.activo();
+        if (visible && categoriaRepository.bloquearActiva(categoria.getId()).isEmpty()) {
+            throw new BusinessException("Selecciona una categoría activa antes de publicar el producto.", HttpStatus.CONFLICT);
+        }
+
         if (r.precioAnterior() != null &&
                 r.precioAnterior().compareTo(r.precio()) < 0) {
 

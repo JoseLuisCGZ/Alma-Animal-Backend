@@ -15,6 +15,7 @@ public interface ProductoRepository
         extends JpaRepository<Producto, String> {
 
     boolean existsByCodigo(String codigo);
+    boolean existsByCategoriaIdAndActivoTrue(Long categoriaId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Producto p WHERE p.id = :id")

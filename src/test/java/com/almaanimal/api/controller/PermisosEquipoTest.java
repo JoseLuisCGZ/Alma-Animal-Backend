@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {ProductoController.class, ImagenProductoController.class,
-        DescuentoController.class, BoletaController.class, UsuarioController.class, EnvioController.class},
+        DescuentoController.class, BoletaController.class, UsuarioController.class, EnvioController.class, CategoriaController.class},
         properties = "app.cors.allowed-origins=http://localhost:5173")
 @Import({SecurityConfig.class, JwtAuthFilter.class})
 @ActiveProfiles("prod")
@@ -34,6 +34,7 @@ class PermisosEquipoTest {
     @MockitoBean ProductoService productos;
     @MockitoBean ImagenProductoService imagenes;
     @MockitoBean DescuentoService descuentos;
+    @MockitoBean CategoriaService categorias;
     @MockitoBean BoletaService pedidos;
     @MockitoBean UsuarioService usuarioService;
     @MockitoBean TarifaEnvioService envios;
@@ -87,6 +88,32 @@ class PermisosEquipoTest {
     @Test void visitanteConsultaCatalogoPublico() throws Exception {
         mvc.perform(get("/api/v1/productos")).andExpect(status().isOk());
         verify(productos).listar();
+    }
+    @Test void visitanteListaCategoriasPublicas() throws Exception {
+        mvc.perform(get("/api/v1/categorias")).andExpect(status().isOk());
+        verify(categorias).listar();
+    }
+    @Test void clienteNoConsultaCategoriasInternas() throws Exception {
+        mvc.perform(get("/api/v1/categorias/gestion").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE))))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(categorias);
+    }
+    @Test void vendedorConsultaPeroNoModificaCategorias() throws Exception {
+        String jwt = token(Rol.VENDEDOR);
+        mvc.perform(get("/api/v1/categorias/gestion").cookie(new Cookie("__Host-alma_session", jwt)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/categorias").cookie(new Cookie("__Host-alma_session", jwt))
+                .cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Juguetes\",\"activo\":true,\"orden\":0}"))
+                .andExpect(status().isForbidden());
+        verify(categorias).listarGestion(); verify(categorias, never()).crear(any());
+    }
+    @Test void administradorCreaCategoriaConCsrf() throws Exception {
+        mvc.perform(post("/api/v1/categorias").cookie(new Cookie("__Host-alma_session", token(Rol.ADMINISTRADOR)))
+                .cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Juguetes\",\"activo\":true,\"orden\":0}"))
+                .andExpect(status().isCreated());
+        verify(categorias).crear(any());
     }
     @Test void vendedorCreaCupon() throws Exception {
         mvc.perform(post("/api/v1/descuentos").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")

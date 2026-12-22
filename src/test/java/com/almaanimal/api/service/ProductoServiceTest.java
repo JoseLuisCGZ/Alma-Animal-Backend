@@ -66,6 +66,8 @@ class ProductoServiceTest {
         Categoria c = new Categoria(); c.setNombre("Terapia floral");
         when(repo.buscarParaActualizarStock("demo")).thenReturn(Optional.of(p));
         when(categorias.findByNombreIgnoreCase("Terapia floral")).thenReturn(Optional.of(c));
+        c.setId(1L);
+        when(categorias.bloquearActiva(1L)).thenReturn(Optional.of(1L));
         when(repo.save(p)).thenReturn(p);
         ProductoService servicio = new ProductoService(repo, categorias);
         assertEquals(25, servicio.actualizar("demo", solicitud(17, 25)).stock());
@@ -80,12 +82,29 @@ class ProductoServiceTest {
         Categoria c = new Categoria(); c.setNombre("Terapia floral");
         when(repo.buscarParaActualizarStock("demo")).thenReturn(Optional.of(p));
         when(categorias.findByNombreIgnoreCase("Terapia floral")).thenReturn(Optional.of(c));
+        c.setId(1L);
+        when(categorias.bloquearActiva(1L)).thenReturn(Optional.of(1L));
         when(repo.save(p)).thenReturn(p);
         ProductoService servicio = new ProductoService(repo, categorias);
         assertEquals(0, servicio.actualizar("demo", solicitud(0, 0)).stock());
         verify(repo).save(p);
     }
 
+
+    @Test void noPublicaProductoEnCategoriaInactiva() {
+        ProductoRepository repo = mock(ProductoRepository.class);
+        CategoriaRepository categorias = mock(CategoriaRepository.class);
+        Producto p = existente(17);
+        Categoria c = new Categoria(); c.setId(1L); c.setActivo(false);
+        when(repo.buscarParaActualizarStock("demo")).thenReturn(Optional.of(p));
+        when(categorias.findByNombreIgnoreCase("Terapia floral")).thenReturn(Optional.of(c));
+        when(categorias.bloquearActiva(1L)).thenReturn(Optional.empty());
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> new ProductoService(repo, categorias).actualizar("demo", solicitud(17, 25)));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals(17, p.getStock());
+        verify(repo, never()).save(any());
+    }
 
     @Test
     void slugQuitaTildesEspaciosYSimbolos() {

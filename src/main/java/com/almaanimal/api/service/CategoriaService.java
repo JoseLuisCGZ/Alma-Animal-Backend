@@ -1,20 +1,73 @@
 package com.almaanimal.api.service;
 
+import com.almaanimal.api.dto.CategoriaRequest;
 import com.almaanimal.api.dto.CategoriaResponse;
+import com.almaanimal.api.exception.BusinessException;
+import com.almaanimal.api.exception.ResourceNotFoundException;
+import com.almaanimal.api.model.Categoria;
 import com.almaanimal.api.repository.CategoriaRepository;
+import com.almaanimal.api.repository.ProductoRepository;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CategoriaService {
 
     private final CategoriaRepository categoriaRepository;
+    private final ProductoRepository productos;
 
-    public CategoriaService(CategoriaRepository categoriaRepository) {
+    public CategoriaService(CategoriaRepository categoriaRepository, ProductoRepository productos) {
         this.categoriaRepository = categoriaRepository;
+        this.productos = productos;
     }
 
+    @Transactional(readOnly = true)
     public List<CategoriaResponse> listar() {
-        return categoriaRepository.findAll().stream().map(CategoriaResponse::from).toList();
+        return categoriaRepository.findByActivoTrueOrderByOrdenAscNombreAscIdAsc()
+                .stream().map(CategoriaResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CategoriaResponse> listarGestion() {
+        return categoriaRepository.findAllByOrderByOrdenAscNombreAscIdAsc()
+                .stream().map(CategoriaResponse::from).toList();
+    }
+
+    @Transactional
+    public CategoriaResponse crear(CategoriaRequest r) {
+        Categoria c = new Categoria();
+        aplicar(c, r);
+        return CategoriaResponse.from(categoriaRepository.saveAndFlush(c));
+    }
+
+    // La comprobacion se realiza despues de bloquear la categoria y sin una
+    // instantanea antigua. Las altas/reactivaciones de productos toman el mismo bloqueo.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CategoriaResponse actualizar(Long id, CategoriaRequest r) {
+        Categoria c = categoriaRepository.buscarParaEditar(id).orElseThrow(() ->
+                new ResourceNotFoundException("Categoría no encontrada"));
+        if (Boolean.FALSE.equals(r.activo()) && productos.existsByCategoriaIdAndActivoTrue(id)) {
+            throw new BusinessException("Desactiva o traslada primero los productos activos de esta categoría.", HttpStatus.CONFLICT);
+        }
+        aplicar(c, r);
+        return CategoriaResponse.from(categoriaRepository.saveAndFlush(c));
+    }
+
+    private void aplicar(Categoria c, CategoriaRequest r) {
+        if (r.nombre() == null || r.nombre().isBlank() || r.nombre().strip().length() > 50
+                || r.activo() == null || r.orden() == null || r.orden() < 0 || r.orden() > 9999) {
+            throw new BusinessException("Datos de categoría inválidos", HttpStatus.BAD_REQUEST);
+        }
+        String nombre = r.nombre().strip();
+        if (categoriaRepository.findByNombreIgnoreCase(nombre)
+                .filter(otra -> !java.util.Objects.equals(otra.getId(), c.getId())).isPresent()) {
+            throw new BusinessException("Ya existe una categoría con ese nombre", HttpStatus.CONFLICT);
+        }
+        c.setNombre(nombre);
+        c.setActivo(r.activo());
+        c.setOrden(r.orden());
     }
 }
