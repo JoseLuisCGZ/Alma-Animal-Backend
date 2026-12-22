@@ -73,13 +73,14 @@ public class PagoPedidoService {
             Boleta b = propio(id, correo);
             PagoPedido p = pagos.findById(id).orElseThrow(() -> conflicto("Inicia primero el pago del pedido."));
             if ("Cancelado".equals(b.getEstado())) return vista(b, p);
-            MercadoPagoPedidosApi.Orden o = nuevo && p.ordenMp == null && PENDIENTE.equals(b.getEstado()) ? api.crear(p)
+            // La reserva puede vencer entre las dos transacciones de iniciar().
+            // Aun vencida, se permite recuperar una orden existente, pero nunca crear otra.
+            MercadoPagoPedidosApi.Orden o = nuevo && p.ordenMp == null && reservaVigente(b) ? api.crear(p)
                     : p.ordenMp == null ? api.recuperar(p) : api.consultar(p, p.ordenMp);
             // Solo un /iniciar explícito permite volver a enviar, tras buscar la referencia.
             // Conservamos exactamente la misma clave y referencia; nunca generamos otra.
             if (o == null && iniciar && !nuevo && p.ordenMp == null && "iniciando".equals(p.estado)
-                    && PENDIENTE.equals(b.getEstado()) && b.getFechaExpiracion() != null
-                    && b.getFechaExpiracion().isAfter(LocalDateTime.now(ZoneId.of("America/Santiago")))) {
+                    && reservaVigente(b)) {
                 o = api.crear(p);
             }
             if (o == null) return vista(b, p); // Resultado incierto: no duplicar orden ni liberar inventario.
@@ -97,9 +98,11 @@ public class PagoPedidoService {
             Boleta b = pedidos.buscarParaCambiarEstado(id).orElse(null);
             if (b == null || !PENDIENTE.equals(b.getEstado())) return;
             PagoPedido p = pagos.findById(id).orElse(null);
-            if (p == null || p.ordenMp == null || "canceled".equals(p.estado)) return;
-            MercadoPagoPedidosApi.Orden o = api.consultar(p, p.ordenMp);
-            aplicarOrden(b, p, o);
+            if (p == null || "canceled".equals(p.estado)) return;
+            // El POST remoto pudo completarse aunque su respuesta no llegara a MySQL.
+            // La referencia original permite buscar la orden sin volver a crearla.
+            MercadoPagoPedidosApi.Orden o = p.ordenMp == null ? api.recuperar(p) : api.consultar(p, p.ordenMp);
+            if (o != null) aplicarOrden(b, p, o);
         });
     }
 
@@ -118,11 +121,16 @@ public class PagoPedidoService {
         }
     }
 
+    private static boolean reservaVigente(Boleta b) {
+        return PENDIENTE.equals(b.getEstado()) && b.getFechaExpiracion() != null
+                && b.getFechaExpiracion().isAfter(LocalDateTime.now(ZoneId.of("America/Santiago")));
+    }
+
     private static Vista vista(Boleta b, PagoPedido p) {
         boolean acreditado = "processed".equals(p.estado) && "accredited".equals(p.detalleEstado) &&
                 p.pagado != null && p.pagado.compareTo(p.total) == 0 && !PENDIENTE.equals(b.getEstado()) && !"Cancelado".equals(b.getEstado());
         return new Vista(b.getId(), p.ordenMp, p.referencia, p.total, p.pagado, p.moneda, p.estado,
-                p.detalleEstado, b.getEstado(), PENDIENTE.equals(b.getEstado()) && "created".equals(p.estado) ? p.checkoutUrl : null, acreditado);
+                p.detalleEstado, b.getEstado(), reservaVigente(b) && "created".equals(p.estado) ? p.checkoutUrl : null, acreditado);
     }
     private static BusinessException conflicto(String mensaje) { return new BusinessException(mensaje, HttpStatus.CONFLICT); }
     public record Vista(Long pedidoId, String ordenMp, String referencia, BigDecimal total, BigDecimal pagado,

@@ -59,8 +59,48 @@ class ConciliacionServicioTest {
         servicio.reconciliarPendiente(3L);
         verify(api, never()).crear(any());
         verify(api, never()).consultar(any(), any());
+        verify(api).recuperar(pago);
         verify(pagos, never()).saveAndFlush(any());
         assertEquals("Pendiente de pago", pedido.getEstado());
+    }
+    @Test void recuperaOrdenPerdidaYAcreditaSinCrearOtra() {
+        pago.ordenMp = null;
+        when(api.recuperar(pago)).thenReturn(new MercadoPagoPedidosApi.Orden(ID, "processed", "accredited", total, null, true, false));
+        servicio.reconciliarPendiente(3L);
+        assertEquals(ID, pago.ordenMp);
+        assertEquals("Confirmado", pedido.getEstado());
+        assertEquals(total, pago.pagado);
+        assertEquals("clave-original", pago.idempotencia);
+        verify(api, never()).crear(any());
+        verify(pagos).saveAndFlush(pago);
+        verifyNoInteractions(boletas);
+    }
+    @Test void recuperaOrdenNoPagadaSinLiberarNiCrearOtra() {
+        pago.ordenMp = null;
+        when(api.recuperar(pago)).thenReturn(new MercadoPagoPedidosApi.Orden(ID, "created", "created", BigDecimal.ZERO,
+                "https://www.mercadopago.cl/checkout/demo", false, false));
+        servicio.reconciliarPendiente(3L);
+        assertEquals(ID, pago.ordenMp);
+        assertEquals("Pendiente de pago", pedido.getEstado());
+        verify(api, never()).crear(any());
+        verifyNoInteractions(boletas);
+    }
+    @Test void reservaVencidaNoDevuelveEnlacePeroPermiteConciliar() {
+        var usuario = new com.almaanimal.api.model.Usuario(); usuario.setCorreo("demo@example.com"); pedido.setUsuario(usuario);
+        pedido.setFechaExpiracion(LocalDateTime.of(2000, 1, 1, 0, 0));
+        pago.checkoutUrl = "https://www.mercadopago.cl/checkout/demo";
+        assertNull(servicio.estado(3L, "demo@example.com").checkoutUrl());
+        when(api.consultar(pago, ID)).thenReturn(new MercadoPagoPedidosApi.Orden(ID, "processed", "accredited", total, null, true, false));
+        assertTrue(servicio.sincronizar(3L, "demo@example.com").acreditado());
+        verify(api, never()).crear(any());
+        verifyNoInteractions(boletas);
+    }
+    @Test void reservaVigenteConservaEnlace() {
+        var usuario = new com.almaanimal.api.model.Usuario(); usuario.setCorreo("demo@example.com"); pedido.setUsuario(usuario);
+        pedido.setFechaExpiracion(LocalDateTime.now(java.time.ZoneId.of("America/Santiago")).plusMinutes(30));
+        pago.checkoutUrl = "https://www.mercadopago.cl/checkout/demo";
+        assertEquals(pago.checkoutUrl, servicio.estado(3L, "demo@example.com").checkoutUrl());
+        verifyNoInteractions(api, boletas);
     }
     @Test void pendienteNoConfirmaNiLibera() {
         when(api.consultar(pago, ID)).thenReturn(new MercadoPagoPedidosApi.Orden(ID, "created", null, null, null, false, false));

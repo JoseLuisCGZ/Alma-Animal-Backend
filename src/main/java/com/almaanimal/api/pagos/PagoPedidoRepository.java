@@ -8,7 +8,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface PagoPedidoRepository extends JpaRepository<PagoPedido, Long> {
     @Query("SELECT p.pedidoId FROM PagoPedido p, Boleta b WHERE b.id = p.pedidoId " +
-           "AND b.estado = 'Pendiente de pago' AND p.ordenMp IS NOT NULL " +
+           "AND b.estado = 'Pendiente de pago' " +
            "AND p.estado <> 'canceled' AND p.pedidoId > :desde ORDER BY p.pedidoId")
     List<Long> pendientesConOrden(@Param("desde") Long desde, Pageable pagina);
 }
