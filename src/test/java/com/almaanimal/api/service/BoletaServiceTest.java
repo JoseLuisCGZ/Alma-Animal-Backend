@@ -35,6 +35,7 @@ class BoletaServiceTest {
         u.setApellidos("Demo");
         u.setCorreo(CORREO);
         u.setRol(Rol.CLIENTE);
+        u.marcarCorreoVerificado();
         return u;
     }
     private Producto producto(int stock) {
@@ -56,7 +57,7 @@ class BoletaServiceTest {
         return solicitud(List.of(new ItemRequest("floral-prueba", cantidad)), null);
     }
     private void prepararUsuario() {
-        when(usuarioRepository.findByCorreoIgnoreCase(CORREO)).thenReturn(Optional.of(usuario()));
+        when(usuarioRepository.buscarCorreoParaVincular(CORREO)).thenReturn(Optional.of(usuario()));
     }
     private void prepararTarifa() {
         when(tarifaEnvioService.cotizar("Región Metropolitana"))
@@ -273,6 +274,56 @@ class BoletaServiceTest {
         when(boletaRepository.tienePagoSinCancelar(9L)).thenReturn(true);
         assertThrows(BusinessException.class, () -> servicio.cambiarEstado(9L, "Cancelado"));
         verifyNoInteractions(productoRepository);
+    }
+    @Test void limitaReservasPendientesAntesDeTocarStock() {
+        prepararUsuario(); prepararTarifa();
+        when(boletaRepository.countByUsuarioIdAndEstado(1L, "Pendiente de pago")).thenReturn(3L);
+        BusinessException ex = assertThrows(BusinessException.class, () -> servicio.crear(solicitud(1), CORREO));
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, ex.getStatus());
+        verifyNoInteractions(productoRepository);
+        verify(boletaRepository, never()).save(any());
+    }
+    @Test void admiteReservaSiSoloHayDosPendientes() {
+        prepararUsuario(); prepararTarifa(); Producto p = producto(5); prepararProducto(p); prepararGuardado();
+        when(boletaRepository.countByUsuarioIdAndEstado(1L, "Pendiente de pago")).thenReturn(2L);
+        assertEquals("Pendiente de pago", servicio.crear(solicitud(1), CORREO).estado());
+        assertEquals(4, p.getStock());
+        var orden = inOrder(usuarioRepository, boletaRepository, productoRepository);
+        orden.verify(usuarioRepository).buscarCorreoParaVincular(CORREO);
+        orden.verify(boletaRepository).countByUsuarioIdAndEstado(1L, "Pendiente de pago");
+        orden.verify(productoRepository).buscarParaActualizarStock(p.getId());
+    }
+    @Test void rechazaCuentaBloqueada() {
+        Usuario u = usuario(); u.cambiarBloqueo(true);
+        when(usuarioRepository.buscarCorreoParaVincular(CORREO)).thenReturn(Optional.of(u));
+        BusinessException ex = assertThrows(BusinessException.class, () -> servicio.crear(solicitud(1), CORREO));
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
+        verifyNoInteractions(boletaRepository, productoRepository, tarifaEnvioService);
+    }
+    @Test void rechazaCantidadExcesivaPorProducto() {
+        prepararUsuario();
+        assertThrows(BusinessException.class, () -> servicio.crear(solicitud(51), CORREO));
+        verifyNoInteractions(boletaRepository, productoRepository, tarifaEnvioService);
+    }
+    @Test void limiteAcumuladoNoSeEludeConMayusculas() {
+        prepararUsuario();
+        assertThrows(BusinessException.class, () -> servicio.crear(solicitud(List.of(
+                new ItemRequest("floral-prueba", 30), new ItemRequest("FLORAL-PRUEBA", 21)), null), CORREO));
+        verifyNoInteractions(boletaRepository, productoRepository, tarifaEnvioService);
+    }
+    @Test void rechazaMasDeCienUnidadesTotales() {
+        prepararUsuario();
+        assertThrows(BusinessException.class, () -> servicio.crear(solicitud(List.of(
+                new ItemRequest("floral-prueba", 50), new ItemRequest("otro", 50),
+                new ItemRequest("tercero", 1)), null), CORREO));
+        verifyNoInteractions(boletaRepository, productoRepository, tarifaEnvioService);
+    }
+    @Test void agrupaVariantesDeMayusculasAntesDeBloquearStock() {
+        prepararUsuario(); prepararTarifa(); Producto p = producto(10); prepararProducto(p); prepararGuardado();
+        BoletaResponse r = servicio.crear(solicitud(List.of(new ItemRequest("floral-prueba", 2),
+                new ItemRequest("FLORAL-PRUEBA", 3)), null), CORREO);
+        assertEquals(5, p.getStock()); assertEquals(1, r.detalles().size());
+        verify(productoRepository, times(1)).buscarParaActualizarStock(p.getId());
     }
     @Test void noExpiraReservaConPagoSinResolver() {
         LocalDateTime ahora = LocalDateTime.of(2026, 12, 2, 10, 0);

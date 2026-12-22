@@ -23,6 +23,7 @@ import java.util.TreeMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 public class BoletaService {
@@ -35,6 +36,9 @@ public class BoletaService {
     private static final Set<String> ESTADOS = Set.of(
             PENDIENTE, CONFIRMADO, PREPARACION, ENVIADO, ENTREGADO, CANCELADO);
     private static final BigDecimal MAX_TOTAL = new BigDecimal("9999999999.99");
+    private static final int MAX_PENDIENTES = 3;
+    private static final int MAX_POR_PRODUCTO = 50;
+    private static final int MAX_UNIDADES = 100;
 
     private final BoletaRepository boletaRepository;
     private final ProductoRepository productoRepository;
@@ -54,8 +58,10 @@ public class BoletaService {
         this.tarifaEnvioService = tarifaEnvioService;
     }
 
+    // READ_COMMITTED: contar las reservas después de adquirir el bloqueo de la cuenta,
+    // sin reutilizar una instantánea anterior (por ejemplo, la lectura del cupón).
     // Solo se habilita en desarrollo hasta completar despacho y pagos.
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BoletaResponse crear(BoletaRequest request, String correoUsuario) {
         LocalDateTime ahora = LocalDateTime.now(ZoneId.of("America/Santiago"));
         String codigo = request.cupon() == null ? "" : request.cupon().trim().toUpperCase(Locale.ROOT);
@@ -66,9 +72,13 @@ public class BoletaService {
                     .orElseThrow(() -> new BusinessException("Cupón inválido o no vigente", HttpStatus.BAD_REQUEST));
         }
 
-        Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correoUsuario)
+        // Serializa las nuevas reservas de una misma cuenta, incluso en varias instancias.
+        Usuario usuario = usuarioRepository.buscarCorreoParaVincular(correoUsuario)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "El usuario de la sesión no existe"));
+        if (usuario.getRol() != Rol.CLIENTE || !usuario.accesoHabilitado()) {
+            throw new BusinessException("La cuenta no está habilitada para comprar", HttpStatus.FORBIDDEN);
+        }
 
         if (request.items() == null || request.items().isEmpty()) {
             throw new BusinessException("El pedido debe contener productos",
@@ -77,16 +87,33 @@ public class BoletaService {
 
         // Agrupa duplicados y adquiere bloqueos en orden estable.
         Map<String, Long> cantidades = new TreeMap<>();
+        long unidades = 0;
+        if (request.items().size() > 100) {
+            throw new BusinessException("Demasiadas líneas en el pedido", HttpStatus.BAD_REQUEST);
+        }
         for (ItemRequest item : request.items()) {
-            if (item == null || item.productoId() == null || item.productoId().isBlank()
-                    || item.cantidad() == null || item.cantidad() < 1) {
-                throw new BusinessException("Producto o cantidad inválidos",
+            if (item == null || item.productoId() == null
+                    || !item.productoId().matches("[A-Za-z0-9][A-Za-z0-9-]{0,99}")
+                    || item.cantidad() == null || item.cantidad() < 1 || item.cantidad() > MAX_POR_PRODUCTO) {
+                throw new BusinessException("Producto o cantidad inválidos (máximo 50 unidades por producto)",
                         HttpStatus.BAD_REQUEST);
             }
-            cantidades.merge(item.productoId(), item.cantidad().longValue(), Long::sum);
+            // Los identificadores se generan como slugs ASCII en minúsculas.
+            // Evita que distintas mayúsculas eludan el límite o el orden de bloqueo.
+            String idProducto = item.productoId().toLowerCase(Locale.ROOT);
+            long acumulado = cantidades.merge(idProducto, item.cantidad().longValue(), Long::sum);
+            unidades += item.cantidad();
+            if (acumulado > MAX_POR_PRODUCTO || unidades > MAX_UNIDADES) {
+                throw new BusinessException("Máximo 50 unidades por producto y 100 por pedido", HttpStatus.BAD_REQUEST);
+            }
         }
 
         TarifaEnvioResponse tarifa = tarifaEnvioService.cotizar(request.envioRegion());
+        // Incluye pagos en revisión: no se libera inventario por una expiración incierta.
+        if (boletaRepository.countByUsuarioIdAndEstado(usuario.getId(), PENDIENTE) >= MAX_PENDIENTES) {
+            throw new BusinessException("Tienes tres o más pedidos pendientes. Revisa Mis pedidos antes de crear otro.",
+                    HttpStatus.CONFLICT);
+        }
         Boleta boleta = new Boleta();
         boleta.setUsuario(usuario);
         boleta.setClienteNombre(request.clienteNombre().trim());
@@ -99,9 +126,6 @@ public class BoletaService {
 
         BigDecimal subtotal = BigDecimal.ZERO;
         for (Map.Entry<String, Long> entrada : cantidades.entrySet()) {
-            if (entrada.getValue() > Integer.MAX_VALUE) {
-                throw new BusinessException("Cantidad demasiado grande", HttpStatus.BAD_REQUEST);
-            }
             int cantidad = entrada.getValue().intValue();
             Producto producto = productoRepository.buscarParaActualizarStock(entrada.getKey())
                     .orElseThrow(() -> new ResourceNotFoundException(

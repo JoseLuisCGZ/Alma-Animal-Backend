@@ -14,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 public interface BoletaRepository extends JpaRepository<Boleta, Long> {
     List<Boleta> findAllByOrderByFechaDesc();
     List<Boleta> findByUsuarioIdOrderByFechaDesc(Long usuarioId);
+    long countByUsuarioIdAndEstado(Long usuarioId, String estado);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Boleta b WHERE b.id = :id")
