@@ -119,9 +119,19 @@ public class BoletaService {
 
         Descuento cupon = null;
         if (!codigo.isEmpty()) {
+            // Bloquea el cupón antes de contar pedidos: clientes distintos no pueden
+            // consumir simultáneamente el último uso. READ_COMMITTED evita lecturas antiguas.
             cupon = descuentoRepository.findByCodigo(codigo)
-                    .filter(d -> d.vigenteEn(ahora))
+                    .filter(d -> d.vigenteEn(LocalDateTime.now(ZoneId.of("America/Santiago"))))
                     .orElseThrow(() -> new BusinessException("Cupón inválido o no vigente", HttpStatus.BAD_REQUEST));
+            if (cupon.getLimiteTotal() != null &&
+                    boletaRepository.countByCuponAndEstadoNot(codigo, CANCELADO) >= cupon.getLimiteTotal()) {
+                throw new BusinessException("El cupón alcanzó su límite de usos", HttpStatus.CONFLICT);
+            }
+            if (cupon.getLimiteCliente() != null &&
+                    boletaRepository.countByCuponAndUsuarioIdAndEstadoNot(codigo, usuario.getId(), CANCELADO) >= cupon.getLimiteCliente()) {
+                throw new BusinessException("Ya alcanzaste el límite de usos de este cupón", HttpStatus.CONFLICT);
+            }
         }
         TarifaEnvioResponse tarifa = tarifaEnvioService.cotizar(request.envioRegion());
         // Incluye pagos en revisión: no se libera inventario por una expiración incierta.
@@ -154,7 +164,6 @@ public class BoletaService {
                 throw new BusinessException("Stock insuficiente para " + producto.getNombre(),
                         HttpStatus.CONFLICT);
             }
-            producto.setStock(producto.getStock() - cantidad);
             DetalleBoleta detalle = new DetalleBoleta();
             detalle.setProducto(producto);
             detalle.setCantidad(cantidad);
@@ -166,6 +175,9 @@ public class BoletaService {
         if (subtotal.compareTo(MAX_TOTAL) > 0) {
             throw new BusinessException("El total excede el límite permitido", HttpStatus.BAD_REQUEST);
         }
+        if (cupon != null && cupon.getCompraMinima() != null && subtotal.compareTo(cupon.getCompraMinima()) < 0) {
+            throw new BusinessException("El subtotal de productos no alcanza la compra mínima del cupón", HttpStatus.BAD_REQUEST);
+        }
         // El cupón descuenta productos, no el despacho.
         boleta.setSubtotal(subtotal);
         BigDecimal descuento = cupon == null ? BigDecimal.ZERO : subtotal
@@ -176,6 +188,11 @@ public class BoletaService {
         BigDecimal total = subtotal.subtract(descuento).add(tarifa.costo());
         if (total.compareTo(MAX_TOTAL) > 0) {
             throw new BusinessException("El total con despacho excede el límite permitido", HttpStatus.BAD_REQUEST);
+        }
+        // Se han validado todos los importes y límites; los productos siguen bloqueados.
+        for (DetalleBoleta detalle : boleta.getDetalles()) {
+            Producto producto = detalle.getProducto();
+            producto.setStock(producto.getStock() - detalle.getCantidad());
         }
         boleta.setCostoEnvio(tarifa.costo());
         boleta.setTotal(total);

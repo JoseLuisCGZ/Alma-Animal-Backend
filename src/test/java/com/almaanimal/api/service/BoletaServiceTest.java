@@ -394,6 +394,44 @@ class BoletaServiceTest {
         assertNotEquals(BoletaService.huellaSolicitud(r, "", cantidades), BoletaService.huellaSolicitud(otra, "", cantidades));
         assertEquals(BoletaService.huellaSolicitud(r, "", cantidades), BoletaService.huellaSolicitud(r, "", cantidades));
     }
+    @Test void cuponAgotadoNoReservaStock() {
+        prepararUsuario();
+        Descuento d = new Descuento(); d.setCodigo("ALMA10"); d.setPorcentaje(10); d.setLimiteTotal(1);
+        when(descuentoRepository.findByCodigo("ALMA10")).thenReturn(Optional.of(d));
+        when(boletaRepository.countByCuponAndEstadoNot("ALMA10", "Cancelado")).thenReturn(1L);
+        assertThrows(BusinessException.class, () -> servicio.crear(solicitud(List.of(new ItemRequest("floral-prueba", 1)), "ALMA10"), CORREO));
+        verifyNoInteractions(productoRepository, tarifaEnvioService);
+        verify(boletaRepository, never()).save(any());
+    }
+    @Test void cuponLimitaUsosPorCuenta() {
+        prepararUsuario();
+        Descuento d = new Descuento(); d.setCodigo("ALMA10"); d.setPorcentaje(10); d.setLimiteCliente(1);
+        when(descuentoRepository.findByCodigo("ALMA10")).thenReturn(Optional.of(d));
+        when(boletaRepository.countByCuponAndUsuarioIdAndEstadoNot("ALMA10", 1L, "Cancelado")).thenReturn(1L);
+        assertThrows(BusinessException.class, () -> servicio.crear(solicitud(List.of(new ItemRequest("floral-prueba", 1)), "ALMA10"), CORREO));
+        verifyNoInteractions(productoRepository, tarifaEnvioService);
+    }
+    @Test void cuponMinimoNoIncluyeDespacho() {
+        prepararUsuario(); prepararTarifa(); Producto p = producto(5); prepararProducto(p);
+        Descuento d = new Descuento(); d.setCodigo("ALMA10"); d.setPorcentaje(10); d.setCompraMinima(new BigDecimal("12000"));
+        when(descuentoRepository.findByCodigo("ALMA10")).thenReturn(Optional.of(d));
+        assertThrows(BusinessException.class, () -> servicio.crear(solicitud(List.of(new ItemRequest(p.getId(), 1)), "ALMA10"), CORREO));
+        assertEquals(5, p.getStock()); verify(boletaRepository, never()).save(any());
+    }
+    @Test void cuponAdmiteUsoDisponibleYMinimoExacto() {
+        prepararUsuario(); prepararTarifa(); Producto p = producto(5); prepararProducto(p); prepararGuardado();
+        Descuento d = new Descuento(); d.setCodigo("ALMA10"); d.setPorcentaje(10); d.setLimiteTotal(2); d.setLimiteCliente(1);
+        d.setCompraMinima(new BigDecimal("10000"));
+        when(descuentoRepository.findByCodigo("ALMA10")).thenReturn(Optional.of(d));
+        when(boletaRepository.countByCuponAndEstadoNot("ALMA10", "Cancelado")).thenReturn(1L);
+        BoletaResponse r = servicio.crear(solicitud(List.of(new ItemRequest(p.getId(), 1)), "ALMA10"), CORREO);
+        assertEquals(0, new BigDecimal("12990").compareTo(r.total())); assertEquals(4, p.getStock());
+        var orden = inOrder(descuentoRepository, boletaRepository, productoRepository);
+        orden.verify(descuentoRepository).findByCodigo("ALMA10");
+        orden.verify(boletaRepository).countByCuponAndEstadoNot("ALMA10", "Cancelado");
+        orden.verify(boletaRepository).countByCuponAndUsuarioIdAndEstadoNot("ALMA10", 1L, "Cancelado");
+        orden.verify(productoRepository).buscarParaActualizarStock(p.getId());
+    }
     @Test void noExpiraReservaConPagoSinResolver() {
         LocalDateTime ahora = LocalDateTime.of(2026, 12, 2, 10, 0);
         Boleta b = pedido("Pendiente de pago", producto(3)); b.setFechaExpiracion(ahora); prepararPedido(b);

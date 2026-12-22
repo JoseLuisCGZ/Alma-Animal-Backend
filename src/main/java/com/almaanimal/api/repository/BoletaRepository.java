@@ -15,6 +15,8 @@ public interface BoletaRepository extends JpaRepository<Boleta, Long> {
     List<Boleta> findAllByOrderByFechaDesc();
     List<Boleta> findByUsuarioIdOrderByFechaDesc(Long usuarioId);
     long countByUsuarioIdAndEstado(Long usuarioId, String estado);
+    long countByCuponAndEstadoNot(String cupon, String estado);
+    long countByCuponAndUsuarioIdAndEstadoNot(String cupon, Long usuarioId, String estado);
     Optional<Boleta> findByUsuarioIdAndSolicitudId(Long usuarioId, String solicitudId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

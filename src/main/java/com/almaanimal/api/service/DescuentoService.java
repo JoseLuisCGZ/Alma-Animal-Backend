@@ -25,6 +25,9 @@ public class DescuentoService {
     @Transactional
     public DescuentoResponse crear(DescuentoRequest r) {
         Descuento d = new Descuento();
+        if (repo.existsByCodigo(r.codigo().trim().toUpperCase(Locale.ROOT))) {
+            throw new BusinessException("El código de cupón ya existe", HttpStatus.CONFLICT);
+        }
         aplicar(d, r);
         return DescuentoResponse.from(repo.saveAndFlush(d));
     }
@@ -32,6 +35,9 @@ public class DescuentoService {
     @Transactional
     public DescuentoResponse actualizar(Long id, DescuentoRequest r) {
         Descuento d = buscar(id);
+        if (!d.getCodigo().equals(r.codigo().trim().toUpperCase(Locale.ROOT))) {
+            throw new BusinessException("El código de un cupón existente no se puede cambiar. Crea otro cupón.", HttpStatus.CONFLICT);
+        }
         aplicar(d, r);
         return DescuentoResponse.from(repo.saveAndFlush(d));
     }
@@ -43,7 +49,7 @@ public class DescuentoService {
     }
 
     private Descuento buscar(Long id) {
-        return repo.findById(id).orElseThrow(() ->
+        return repo.buscarParaActualizar(id).orElseThrow(() ->
                 new ResourceNotFoundException("Cupón no encontrado: " + id));
     }
 
@@ -54,13 +60,16 @@ public class DescuentoService {
             throw new BusinessException("La fecha final debe ser posterior a la inicial",
                     HttpStatus.BAD_REQUEST);
         }
-        if (repo.findByCodigo(codigo).filter(otro -> !otro.getId().equals(d.getId())).isPresent()) {
-            throw new BusinessException("El código de cupón ya existe", HttpStatus.CONFLICT);
+        if (r.limiteTotal() != null && r.limiteCliente() != null && r.limiteCliente() > r.limiteTotal()) {
+            throw new BusinessException("El límite por cliente no puede superar el límite total", HttpStatus.BAD_REQUEST);
         }
         d.setCodigo(codigo);
         d.setPorcentaje(r.porcentaje());
         d.setActivo(r.activo());
         d.setFechaInicio(r.fechaInicio());
         d.setFechaFin(r.fechaFin());
+        d.setLimiteTotal(r.limiteTotal());
+        d.setLimiteCliente(r.limiteCliente());
+        d.setCompraMinima(r.compraMinima());
     }
 }
