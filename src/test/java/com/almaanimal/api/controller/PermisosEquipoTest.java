@@ -38,6 +38,15 @@ class PermisosEquipoTest {
     @MockitoBean UsuarioService usuarioService;
     @MockitoBean TarifaEnvioService envios;
 
+    @Test void auditoriaNoExpuestaNiParaAdministrador() throws Exception {
+        mvc.perform(get("/api/v1/auditoria")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auditoria").cookie(new Cookie("__Host-alma_session",token(Rol.CLIENTE)))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/auditoria").cookie(new Cookie("__Host-alma_session",token(Rol.VENDEDOR)))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/auditoria").cookie(new Cookie("__Host-alma_session",token(Rol.ADMINISTRADOR)))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/auditoria/1").cookie(new Cookie("__Host-alma_session",token(Rol.ADMINISTRADOR)))
+            .cookie(new Cookie("__Host-alma_csrf","csrf-demo")).header("X-XSRF-TOKEN","csrf-demo")).andExpect(status().isForbidden());
+    }
+
     private String token(Rol rol) {
         String correo = rol.name().toLowerCase(java.util.Locale.ROOT) + "@example.com";
         Usuario usuario = new Usuario();

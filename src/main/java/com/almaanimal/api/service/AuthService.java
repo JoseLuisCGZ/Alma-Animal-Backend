@@ -31,6 +31,7 @@ public class AuthService {
     public AuthResponse login(LoginRequest request) {
         Usuario u = usuarioRepository.findByCorreoIgnoreCase(request.correo().trim())
                 .orElseThrow(() -> new BadCredentialsException(MENSAJE_CREDENCIALES));
+        com.almaanimal.api.auditoria.AuditoriaContexto.login(u.getId(), u.getRol().name());
         if (u.isBloqueado() || !passwordEncoder.matches(request.contrasena(), u.getContrasenaHash())) {
             throw new BadCredentialsException(MENSAJE_CREDENCIALES);
         }
@@ -45,7 +46,10 @@ public class AuthService {
                 case LIMITE -> throw new com.almaanimal.api.exception.BusinessException("Demasiados intentos. Espera cinco minutos.", org.springframework.http.HttpStatus.TOO_MANY_REQUESTS);
                 case NO_DISPONIBLE -> throw new com.almaanimal.api.exception.BusinessException("Segundo factor no disponible. Contacta con soporte.", org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
                 case INVALIDO -> throw new BadCredentialsException("Código de seguridad incorrecto, vencido o ya utilizado.");
-                case OK -> { return new AuthResponse(jwtService.generarEquipoVerificado(u), UsuarioResponse.from(u)); }
+                case OK -> {
+                    com.almaanimal.api.auditoria.AuditoriaContexto.recuperacionVerificada(request.codigoMfa());
+                    return new AuthResponse(jwtService.generarEquipoVerificado(u), UsuarioResponse.from(u));
+                }
             }
         }
         return new AuthResponse(jwtService.generar(u), UsuarioResponse.from(u));

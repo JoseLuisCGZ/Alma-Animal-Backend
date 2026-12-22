@@ -82,6 +82,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login",
                                 "/api/v1/auth/correo/solicitar", "/api/v1/auth/correo/confirmar",
                                 "/api/v1/auth/codigo/iniciar", "/api/v1/auth/codigo/reenviar", "/api/v1/auth/codigo/confirmar").permitAll()
+                        .requestMatchers("/api/v1/auditoria", "/api/v1/auditoria/**").denyAll()
                         .requestMatchers("/api/v1/contacto", "/api/v1/contacto/**").denyAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/productos/**", "/api/v1/categorias/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/envios/tarifas", "/api/v1/envios/tarifas/**").permitAll()
