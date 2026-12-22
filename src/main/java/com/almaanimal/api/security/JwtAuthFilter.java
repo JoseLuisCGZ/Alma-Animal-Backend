@@ -41,8 +41,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         if (u.getId() != null && u.getId().longValue() == n.longValue() && u.getRol() != null
                                 && u.getRol().name().equals(rol) && JwtService.sesionVigente(u, claims)) {
                             var a = new SimpleGrantedAuthority("ROLE_" + u.getRol().name());
-                            SecurityContextHolder.getContext().setAuthentication(
-                                    new UsernamePasswordAuthenticationToken(u.getCorreo(), null, List.of(a)));
+                            var auth = new UsernamePasswordAuthenticationToken(u.getCorreo(), null, List.of(a));
+                            auth.setDetails(new IdentidadSesion(u.getId(), u.getVersionSesion()));
+                            SecurityContextHolder.getContext().setAuthentication(auth);
                         }
                     });
                 }

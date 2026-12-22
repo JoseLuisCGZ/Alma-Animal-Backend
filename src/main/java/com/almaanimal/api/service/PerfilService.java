@@ -2,6 +2,7 @@ package com.almaanimal.api.service;
 
 import com.almaanimal.api.dto.CambioClavePerfilRequest;
 import com.almaanimal.api.dto.PerfilRequest;
+import com.almaanimal.api.dto.EliminarCuentaRequest;
 import com.almaanimal.api.dto.UsuarioResponse;
 import com.almaanimal.api.exception.BusinessException;
 import com.almaanimal.api.model.Rol;
@@ -86,6 +87,48 @@ public class PerfilService {
         usuarios.saveAndFlush(u);
         // Los enlaces emitidos con la version anterior quedan invalidados; retirar tambien sus filas.
         db.update("DELETE FROM recuperaciones_cuenta WHERE usuario_id=?", u.getId());
+    }
+
+    // Mismo bloqueo de titular que usa la creación de pedidos. No liberar inventario,
+    // cancelar pagos ni borrar pedidos como efecto secundario del cierre.
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public void eliminarCuenta(String token, EliminarCuentaRequest r) {
+        Usuario u = titular(token);
+        limite.comprobar(u.getId());
+        String actual = r.actual();
+        if (!"ELIMINAR".equals(r.confirmacion()) || actual == null || actual.isBlank()
+                || actual.getBytes(StandardCharsets.UTF_8).length > 72)
+            throw invalido("Escribe ELIMINAR y confirma tu contraseña actual.");
+        if (!encoder.matches(actual, u.getContrasenaHash()))
+            throw new BusinessException("La contraseña actual no es correcta.", HttpStatus.FORBIDDEN);
+        // Se conserva incluso el historial de pedidos cancelados. Ante un estado de pago
+        // desconocido, se rechaza el cierre; nunca se supone que la reserva está liberada.
+        Integer abiertos = db.queryForObject("""
+                SELECT COUNT(*) FROM pedidos b
+                LEFT JOIN pagos_pedido p ON p.pedido_id = b.id
+                WHERE b.usuario_id = ? AND (
+                    b.estado NOT IN ('Entregado', 'Cancelado')
+                    OR (p.pedido_id IS NOT NULL AND (
+                        (b.estado = 'Entregado' AND NOT (
+                            p.estado = 'processed' AND COALESCE(p.detalle_estado, '') = 'accredited'
+                            AND p.pagado IS NOT NULL AND p.pagado = p.total AND p.total = b.total))
+                        OR (b.estado = 'Cancelado' AND NOT (
+                            p.estado = 'canceled' AND COALESCE(p.detalle_estado, '') = 'canceled'
+                            AND COALESCE(p.pagado, 0) = 0))
+                    ))
+                )
+                """, Integer.class, u.getId());
+        if (abiertos == null || abiertos > 0)
+            throw new BusinessException("Tienes pedidos o pagos pendientes de resolución. Contacta con Alma Animal antes de eliminar tu cuenta.", HttpStatus.CONFLICT);
+        // Desvincular explícitamente, además de la FK ON DELETE SET NULL.
+        // Así ningún pedido depende del borrado de la fila de cuenta.
+        db.update("UPDATE pedidos SET usuario_id=NULL WHERE usuario_id=?", u.getId());
+        db.update("DELETE FROM recuperaciones_cuenta WHERE usuario_id=?", u.getId());
+        // Retirar cualquier registro por correo todavía pendiente antes de liberar la dirección.
+        db.update("DELETE FROM registros_pendientes WHERE correo=?", u.getCorreo());
+        // Eliminar la fila invalida todos los JWT anteriores (uid no reutilizable).
+        usuarios.delete(u);
+        usuarios.flush();
     }
 
     private static String texto(String v, int maximo) {

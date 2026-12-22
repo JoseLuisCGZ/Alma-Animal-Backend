@@ -5,6 +5,7 @@ import com.almaanimal.api.exception.ResourceNotFoundException;
 import com.almaanimal.api.model.Boleta;
 import com.almaanimal.api.repository.BoletaRepository;
 import com.almaanimal.api.service.BoletaService;
+import com.almaanimal.api.security.IdentidadSesion;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -36,6 +37,7 @@ public class PagoPedidoService {
         Boleta b = pedidos.buscarParaCambiarEstado(id).orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado"));
         if (b.getUsuario() == null || !b.getUsuario().getCorreo().equalsIgnoreCase(correo))
             throw new ResourceNotFoundException("Pedido no encontrado");
+        IdentidadSesion.comprobar(b.getUsuario());
         return b;
     }
     public Vista iniciar(Long id, String correo) {

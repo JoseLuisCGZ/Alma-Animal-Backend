@@ -30,7 +30,7 @@ public final class LimiteAutenticacionFilter extends OncePerRequestFilter {
             case "/api/v1/auth/registro", "/api/v1/auth/google/registro", "/api/v1/auth/codigo/iniciar" -> LimiteAutenticacion.Operacion.REGISTRO;
             case "/api/v1/auth/correo/solicitar", "/api/v1/auth/codigo/reenviar" -> LimiteAutenticacion.Operacion.CORREO;
             case "/api/v1/auth/correo/confirmar", "/api/v1/auth/codigo/confirmar" -> LimiteAutenticacion.Operacion.CONFIRMAR;
-            case "/api/v1/auth/perfil/contrasena" -> LimiteAutenticacion.Operacion.CLAVE;
+            case "/api/v1/auth/perfil/contrasena", "/api/v1/auth/perfil/eliminar" -> LimiteAutenticacion.Operacion.CLAVE;
             default -> null;
         };
         if (operacion == null) {

@@ -8,6 +8,7 @@ import com.almaanimal.api.exception.BusinessException;
 import com.almaanimal.api.exception.ResourceNotFoundException;
 import com.almaanimal.api.model.*;
 import com.almaanimal.api.repository.*;
+import com.almaanimal.api.security.IdentidadSesion;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -73,6 +74,7 @@ public class BoletaService {
         Usuario usuario = usuarioRepository.buscarCorreoParaVincular(correoUsuario)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "El usuario de la sesión no existe"));
+        IdentidadSesion.comprobar(usuario);
         if (usuario.getRol() != Rol.CLIENTE || !usuario.accesoHabilitado()) {
             throw new BusinessException("La cuenta no está habilitada para comprar", HttpStatus.FORBIDDEN);
         }
@@ -239,6 +241,7 @@ public class BoletaService {
         }
         Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correo)
                 .orElseThrow(() -> new ResourceNotFoundException("Cuenta no encontrada"));
+        IdentidadSesion.comprobar(usuario);
         if (usuario.getRol() != Rol.CLIENTE || !usuario.accesoHabilitado()) {
             throw new BusinessException("La cuenta no está habilitada para comprar", HttpStatus.FORBIDDEN);
         }
@@ -263,6 +266,7 @@ public class BoletaService {
     public List<BoletaResponse> listarPorCorreo(String correo) {
         Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correo)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
+        IdentidadSesion.comprobar(usuario);
         return boletaRepository.findByUsuarioIdOrderByFechaDesc(usuario.getId())
                 .stream().map(BoletaResponse::from).toList();
     }

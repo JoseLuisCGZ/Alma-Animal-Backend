@@ -2,6 +2,7 @@ package com.almaanimal.api.controller;
 
 import com.almaanimal.api.dto.CambioClavePerfilRequest;
 import com.almaanimal.api.dto.PerfilRequest;
+import com.almaanimal.api.dto.EliminarCuentaRequest;
 import com.almaanimal.api.dto.UsuarioResponse;
 import com.almaanimal.api.security.CookiesSesion;
 import com.almaanimal.api.service.PerfilService;
@@ -24,6 +25,13 @@ public class PerfilController {
     public ResponseEntity<UsuarioResponse> actualizar(@Valid @RequestBody PerfilRequest r, HttpServletRequest req) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(perfil.actualizar(CookiesSesion.leer(req, entorno), r));
+    }
+
+    @PostMapping("/eliminar")
+    public ResponseEntity<Void> eliminar(@Valid @RequestBody EliminarCuentaRequest r, HttpServletRequest req) {
+        perfil.eliminarCuenta(CookiesSesion.leer(req, entorno), r);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE, CookiesSesion.crear(entorno, null).toString()).build();
     }
 
     @PostMapping("/contrasena")

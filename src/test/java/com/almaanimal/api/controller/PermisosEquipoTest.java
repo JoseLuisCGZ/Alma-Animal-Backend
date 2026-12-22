@@ -40,6 +40,26 @@ class PermisosEquipoTest {
     @MockitoBean TarifaEnvioService envios;
     @MockitoBean PerfilService perfil;
 
+    @Test void clienteEliminaSuCuentaConCsrf() throws Exception {
+        mvc.perform(post("/api/v1/auth/perfil/eliminar").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE)))
+                .cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"actual\":\"clave de prueba\",\"confirmacion\":\"ELIMINAR\"}"))
+                .andExpect(status().isNoContent());
+        verify(perfil).eliminarCuenta(eq("CLIENTE"), any());
+    }
+    @Test void cierreCuentaSinCsrfEsRechazado() throws Exception {
+        mvc.perform(post("/api/v1/auth/perfil/eliminar").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE)))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(perfil);
+    }
+    @Test void equipoNoPuedeCerrarCuentaDesdePerfilCliente() throws Exception {
+        mvc.perform(post("/api/v1/auth/perfil/eliminar").cookie(new Cookie("__Host-alma_session", token(Rol.ADMINISTRADOR)))
+                .cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(perfil);
+    }
     @Test void webhookNoDisponibleEnProduccionNiConCsrf() throws Exception {
         mvc.perform(post("/api/v1/pagos/mercadopago/webhook")
                 .cookie(new Cookie("__Host-alma_session", token(Rol.ADMINISTRADOR)))

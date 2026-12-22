@@ -36,6 +36,39 @@ class PerfilServiceTest {
         when(repo.buscarParaAdministrar(7L)).thenReturn(Optional.of(u));
         when(repo.saveAndFlush(u)).thenReturn(u);
     }
+    @Test void eliminaTitularSinPedidosAbiertos() {
+        when(db.queryForObject(anyString(), eq(Integer.class), eq(7L))).thenReturn(0);
+        servicio.eliminarCuenta(token, new EliminarCuentaRequest(anterior, "ELIMINAR"));
+        verify(limite).comprobar(7L);
+        verify(db).update("UPDATE pedidos SET usuario_id=NULL WHERE usuario_id=?", 7L);
+        verify(db).update("DELETE FROM recuperaciones_cuenta WHERE usuario_id=?", 7L);
+        verify(db).update("DELETE FROM registros_pendientes WHERE correo=?", "ana@example.com");
+        verify(repo).delete(u); verify(repo).flush();
+    }
+    @Test void noEliminaConPedidosOPagosPendientes() {
+        when(db.queryForObject(anyString(), eq(Integer.class), eq(7L))).thenReturn(1);
+        var e = assertThrows(BusinessException.class, () -> servicio.eliminarCuenta(token, new EliminarCuentaRequest(anterior, "ELIMINAR")));
+        assertEquals(HttpStatus.CONFLICT, e.getStatus());
+        verify(repo, never()).delete(any()); verify(db, never()).update(anyString(), any(Object[].class));
+    }
+    @Test void noEliminaConClaveIncorrecta() {
+        var e = assertThrows(BusinessException.class, () -> servicio.eliminarCuenta(token, new EliminarCuentaRequest("incorrecta", "ELIMINAR")));
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus()); verify(repo, never()).delete(any()); verifyNoInteractions(db);
+    }
+    @Test void noEliminaSinConfirmacionExplicita() {
+        assertThrows(BusinessException.class, () -> servicio.eliminarCuenta(token, new EliminarCuentaRequest(anterior, "SI")));
+        verify(repo, never()).delete(any()); verifyNoInteractions(db);
+    }
+    @Test void tokenAnteriorNoEliminaCuenta() {
+        u.revocarSesiones();
+        assertThrows(BadCredentialsException.class, () -> servicio.eliminarCuenta(token, new EliminarCuentaRequest(anterior, "ELIMINAR")));
+        verify(repo, never()).delete(any()); verifyNoInteractions(db);
+    }
+    @Test void equipoNoPuedeEliminarsePorFlujoCliente() {
+        u.setRol(Rol.ADMINISTRADOR);
+        var e = assertThrows(BusinessException.class, () -> servicio.eliminarCuenta(jwt.generarEquipoVerificado(u), new EliminarCuentaRequest(anterior, "ELIMINAR")));
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus()); verify(repo, never()).delete(any()); verifyNoInteractions(db);
+    }
     @Test void modificaSoloDatosPropios() {
         String hash = u.getContrasenaHash();
         var r = servicio.actualizar(token, new PerfilRequest(" Ana María ", " Demo ", "+56 9 1234 5678", "metropolitana", "Santiago", "Dirección de prueba"));

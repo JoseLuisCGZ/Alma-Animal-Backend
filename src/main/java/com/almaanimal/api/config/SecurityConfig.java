@@ -86,7 +86,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/sesion").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/renovar").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/auth/perfil").hasRole("CLIENTE")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/perfil/contrasena").hasRole("CLIENTE")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/perfil/contrasena", "/api/v1/auth/perfil/eliminar").hasRole("CLIENTE")
                         .requestMatchers("/api/v1/auth/perfil", "/api/v1/auth/perfil/**").denyAll();
                     if (googlePrueba) {
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/google", "/api/v1/auth/google/registro").permitAll();
