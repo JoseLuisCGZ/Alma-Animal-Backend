@@ -34,6 +34,8 @@ public class SecurityConfig {
     private final boolean pedidosPrueba;
     private final boolean googlePrueba;
     private final boolean modoLocal;
+    private final boolean webhookPrueba;
+    private static final String WEBHOOK_MP = "/api/v1/pagos/mercadopago/webhook";
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter,
                           @Value("${app.cors.allowed-origins}") String origenesPermitidos,
@@ -43,6 +45,9 @@ public class SecurityConfig {
         this.origenesPermitidos = origenesPermitidos;
         this.modoLocal = entorno.acceptsProfiles(Profiles.of("local & !prod"));
         this.pedidosPrueba = pedidosPrueba && modoLocal;
+        this.webhookPrueba = modoLocal
+                && entorno.getProperty("app.payments.mercadopago.orders-local-enabled", Boolean.class, false)
+                && entorno.getProperty("app.payments.mercadopago.webhook-local-enabled", Boolean.class, false);
         this.googlePrueba = modoLocal
                 && entorno.getProperty("app.auth.google.local-test-enabled", Boolean.class, false);
     }
@@ -57,12 +62,18 @@ public class SecurityConfig {
         tokens.setCookiePath("/");
         tokens.setCookieCustomizer(c -> c.httpOnly(true).secure(!modoLocal).sameSite("Lax"));
         // El token se obtiene mediante GET /auth/csrf, no leyendo document.cookie.
-        http.csrf(csrf -> csrf.csrfTokenRepository(tokens)
-                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+        http.csrf(csrf -> {
+                    csrf.csrfTokenRepository(tokens).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler());
+                    if (webhookPrueba) csrf.ignoringRequestMatchers(
+                            request -> "POST".equals(request.getMethod())
+                                    && (request.getContextPath() + WEBHOOK_MP).equals(request.getRequestURI()));
+                })
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
                     auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
+                    if (webhookPrueba) auth.requestMatchers(HttpMethod.POST, WEBHOOK_MP).permitAll();
+                    auth.requestMatchers(WEBHOOK_MP, WEBHOOK_MP + "/**").denyAll();
                     String[] documentacion = {"/swagger-ui", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml"};
                     if (modoLocal) {
                         auth.requestMatchers(documentacion).permitAll();

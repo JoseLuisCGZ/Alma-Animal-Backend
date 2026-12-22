@@ -18,6 +18,32 @@ public class ConciliacionPagos {
     private final PagoPedidoRepository pagos;
     private final PagoPedidoService servicio;
     private long cursor = 0L;
+    private final java.util.Set<Long> avisos = new java.util.LinkedHashSet<>();
+    private static final int MAX_AVISOS = 100;
+
+    // Cola local acotada. Si se pierde al reiniciar, la conciliación periódica sigue vigente.
+    synchronized boolean avisar(Long id) {
+        if (avisos.contains(id)) return true;
+        if (avisos.size() >= MAX_AVISOS) return false;
+        avisos.add(id);
+        return true;
+    }
+
+    @Scheduled(initialDelay = 1000, fixedDelay = 1000)
+    public void procesarAviso() {
+        Long id;
+        synchronized (this) {
+            if (avisos.isEmpty()) return;
+            id = avisos.iterator().next();
+        }
+        try {
+            servicio.reconciliarPendiente(id);
+        } catch (RuntimeException ex) {
+            LOG.warn("Aviso de pago pendiente de conciliacion para pedido {} ({})", id, ex.getClass().getSimpleName());
+        } finally {
+            synchronized (this) { avisos.remove(id); }
+        }
+    }
 
     public ConciliacionPagos(PagoPedidoRepository pagos, PagoPedidoService servicio) {
         this.pagos = pagos;

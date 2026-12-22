@@ -38,6 +38,13 @@ class PermisosEquipoTest {
     @MockitoBean UsuarioService usuarioService;
     @MockitoBean TarifaEnvioService envios;
 
+    @Test void webhookNoDisponibleEnProduccionNiConCsrf() throws Exception {
+        mvc.perform(post("/api/v1/pagos/mercadopago/webhook")
+                .cookie(new Cookie("__Host-alma_session", token(Rol.ADMINISTRADOR)))
+                .cookie(new Cookie("__Host-alma_csrf", "csrf-demo"))
+                .header("X-XSRF-TOKEN", "csrf-demo")).andExpect(status().isForbidden());
+    }
+
     @Test void auditoriaNoExpuestaNiParaAdministrador() throws Exception {
         mvc.perform(get("/api/v1/auditoria")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auditoria").cookie(new Cookie("__Host-alma_session",token(Rol.CLIENTE)))).andExpect(status().isForbidden());
