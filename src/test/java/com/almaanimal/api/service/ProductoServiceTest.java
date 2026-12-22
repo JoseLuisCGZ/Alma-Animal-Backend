@@ -106,6 +106,40 @@ class ProductoServiceTest {
         verify(repo, never()).save(any());
     }
 
+    private ProductoRequest accesorio(Integer original) {
+        return new ProductoRequest("Collar demo", "Collar de prueba", new BigDecimal("5990"),
+                null, null, 2, 1, "Accesorios", null, null, null, null,
+                null, null, true, false, original, "ACCESORIO", "Nylon", "M", "Azul");
+    }
+
+    @Test void guardaAccesorioSinMililitros() {
+        ProductoRepository repo = mock(ProductoRepository.class);
+        CategoriaRepository categorias = mock(CategoriaRepository.class);
+        Categoria c = new Categoria(); c.setId(1L); c.setNombre("Accesorios");
+        when(categorias.findByNombreIgnoreCase("Accesorios")).thenReturn(Optional.of(c));
+        when(categorias.bloquearActiva(1L)).thenReturn(Optional.of(1L));
+        when(repo.save(any(Producto.class))).thenAnswer(i -> i.getArgument(0));
+        var respuesta = new ProductoService(repo, categorias).crear(accesorio(null));
+        assertEquals("ACCESORIO", respuesta.tipoProducto());
+        assertEquals(null, respuesta.contenidoMl());
+        assertEquals("Nylon", respuesta.material());
+        assertEquals("M", respuesta.tamanio());
+        assertEquals("Azul", respuesta.color());
+    }
+
+    @Test void rechazaCambiarTipoDeProductoExistente() {
+        ProductoRepository repo = mock(ProductoRepository.class);
+        CategoriaRepository categorias = mock(CategoriaRepository.class);
+        Producto p = existente(17);
+        when(repo.buscarParaActualizarStock("demo")).thenReturn(Optional.of(p));
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> new ProductoService(repo, categorias).actualizar("demo", accesorio(17)));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals("FLORAL", p.getTipoProducto());
+        verifyNoInteractions(categorias);
+        verify(repo, never()).save(any());
+    }
+
     @Test
     void slugQuitaTildesEspaciosYSimbolos() {
         assertEquals("bomba-periferica-apm37", ProductoService.slug("Bomba periférica APm37"));

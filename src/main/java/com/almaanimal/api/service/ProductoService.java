@@ -105,6 +105,9 @@ public class ProductoService {
                     HttpStatus.CONFLICT);
         }
 
+        if (!Objects.equals(producto.getTipoProducto(), request.tipoProducto())) {
+            throw new BusinessException("El tipo del producto no se puede cambiar. Crea otro producto.", HttpStatus.CONFLICT);
+        }
         aplicar(producto, request);
 
         return ProductoResponse.from(
@@ -148,6 +151,9 @@ public class ProductoService {
             Producto producto,
             ProductoRequest r
     ) {
+        if (!r.isFichaValida()) {
+            throw new BusinessException("Revisa los campos correspondientes al tipo de producto.", HttpStatus.BAD_REQUEST);
+        }
 
         Categoria categoria =
                 categoriaRepository.findByNombreIgnoreCase(
@@ -187,12 +193,16 @@ public class ProductoService {
         producto.setImagen(r.imagen());
         producto.setCategoria(categoria);
 
-        // Información específica de Alma Animal
-        producto.setProposito(r.proposito());
-        producto.setIngredientes(r.ingredientes());
-        producto.setModoUso(r.modoUso());
-        producto.setAdvertencia(r.advertencia());
-        producto.setContenidoMl(r.contenidoMl());
+        boolean floral = "FLORAL".equals(r.tipoProducto());
+        producto.setTipoProducto(r.tipoProducto());
+        producto.setProposito(floral ? opcional(r.proposito()) : null);
+        producto.setIngredientes(floral ? opcional(r.ingredientes()) : null);
+        producto.setModoUso(floral ? opcional(r.modoUso()) : null);
+        producto.setAdvertencia(opcional(r.advertencia()));
+        producto.setContenidoMl(floral ? r.contenidoMl() : null);
+        producto.setMaterial(floral ? null : opcional(r.material()));
+        producto.setTamanio(floral ? null : opcional(r.tamanio()));
+        producto.setColor(floral ? null : opcional(r.color()));
 
         if (r.activo() != null) {
             producto.setActivo(r.activo());
@@ -205,6 +215,10 @@ public class ProductoService {
         if (!producto.isActivo()) {
             producto.setDestacado(false);
         }
+    }
+
+    private static String opcional(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.strip();
     }
 
     private String generarId(String nombre) {

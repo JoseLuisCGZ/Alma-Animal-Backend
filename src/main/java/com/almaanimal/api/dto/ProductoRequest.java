@@ -1,5 +1,6 @@
 package com.almaanimal.api.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
@@ -62,11 +63,9 @@ public record ProductoRequest(
         @Size(max = 2000, message = "El modo de uso admite hasta 2000 caracteres")
         String modoUso,
 
-        @NotBlank(message = "La advertencia es obligatoria")
         @Size(max = 2000, message = "La advertencia admite hasta 2000 caracteres")
         String advertencia,
 
-        @NotNull(message = "El contenido del frasco es obligatorio")
         @Min(value = 1, message = "El contenido debe ser mayor a cero")
         Integer contenidoMl,
 
@@ -75,8 +74,46 @@ public record ProductoRequest(
         Boolean destacado,
 
         @Min(value = 0, message = "El stock original no puede ser negativo")
-        Integer stockOriginal
+        Integer stockOriginal,
+
+        @Size(max = 16)
+        String tipoProducto,
+
+        @Size(max = 120)
+        String material,
+
+        @Size(max = 120)
+        String tamanio,
+
+        @Size(max = 120)
+        String color
 ) {
+
+    // Compatibilidad con las solicitudes y pruebas anteriores.
+    public ProductoRequest(String nombre, String descripcion, BigDecimal precio,
+            BigDecimal precioAnterior, String descuento, Integer stock,
+            Integer stockCritico, String categoria, String imagen, String proposito,
+            String ingredientes, String modoUso, String advertencia, Integer contenidoMl,
+            Boolean activo, Boolean destacado, Integer stockOriginal) {
+        this(nombre, descripcion, precio, precioAnterior, descuento, stock,
+                stockCritico, categoria, imagen, proposito, ingredientes, modoUso,
+                advertencia, contenidoMl, activo, destacado, stockOriginal, "FLORAL", null, null, null);
+    }
+
+    @AssertTrue(message = "Ficha inválida: los preparados requieren volumen y advertencia; los accesorios no llevan volumen ni campos florales.")
+    public boolean isFichaValida() {
+        if ("FLORAL".equals(tipoProducto)) {
+            return contenidoMl != null && contenidoMl > 0 && !vacio(advertencia)
+                    && vacio(material) && vacio(tamanio) && vacio(color);
+        }
+        if ("ACCESORIO".equals(tipoProducto)) {
+            return contenidoMl == null && vacio(proposito) && vacio(ingredientes) && vacio(modoUso);
+        }
+        return false;
+    }
+
+    private static boolean vacio(String valor) { return valor == null || valor.isBlank(); }
+
 
     // Compatibilidad con las llamadas Java existentes (altas y pruebas).
     public ProductoRequest(String nombre, String descripcion, BigDecimal precio,
@@ -90,6 +127,7 @@ public record ProductoRequest(
     }
 
     public ProductoRequest {
+        tipoProducto = tipoProducto == null ? "FLORAL" : tipoProducto;
         precio = normalizarPrecio(precio);
         precioAnterior = normalizarPrecio(precioAnterior);
     }

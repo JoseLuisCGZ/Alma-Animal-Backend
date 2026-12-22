@@ -22,9 +22,22 @@ public record ProductoResponse(
         String advertencia,
         Integer contenidoMl,
         boolean activo,
-        boolean destacado
+        boolean destacado,
+        String tipoProducto,
+        String material,
+        String tamanio,
+        String color
 
 ) {
+    public ProductoResponse(String id, String codigo, String nombre, String descripcion,
+            BigDecimal precio, BigDecimal precioAnterior, String descuento, Integer stock,
+            Integer stockCritico, String imagen, String categoria, String proposito,
+            String ingredientes, String modoUso, String advertencia, Integer contenidoMl,
+            boolean activo, boolean destacado) {
+        this(id, codigo, nombre, descripcion, precio, precioAnterior, descuento, stock,
+                stockCritico, imagen, categoria, proposito, ingredientes, modoUso, advertencia,
+                contenidoMl, activo, destacado, "FLORAL", null, null, null);
+    }
 
     public static ProductoResponse from(Producto p) {
 
@@ -46,7 +59,11 @@ public record ProductoResponse(
                 p.getAdvertencia(),
                 p.getContenidoMl(),
                 p.isActivo(),
-                p.isDestacado()
+                p.isDestacado(),
+                p.getTipoProducto(),
+                p.getMaterial(),
+                p.getTamanio(),
+                p.getColor()
         );
     }
 }

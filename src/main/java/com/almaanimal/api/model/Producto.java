@@ -32,8 +32,20 @@ public class Producto {
     @Column(columnDefinition = "TEXT")
     private String advertencia;
 
-    @Column(name = "contenido_ml", nullable = false)
+    @Column(name = "contenido_ml")
     private Integer contenidoMl = 30;
+
+    @Column(name = "tipo_producto", nullable = false, length = 16)
+    private String tipoProducto = "FLORAL";
+
+    @Column(length = 120)
+    private String material;
+
+    @Column(length = 120)
+    private String tamanio;
+
+    @Column(length = 120)
+    private String color;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal precio;
@@ -104,6 +116,15 @@ public class Producto {
     public void setAdvertencia(String advertencia) {
         this.advertencia = advertencia;
     }
+
+    public String getTipoProducto() { return tipoProducto; }
+    public void setTipoProducto(String tipoProducto) { this.tipoProducto = tipoProducto; }
+    public String getMaterial() { return material; }
+    public void setMaterial(String material) { this.material = material; }
+    public String getTamanio() { return tamanio; }
+    public void setTamanio(String tamanio) { this.tamanio = tamanio; }
+    public String getColor() { return color; }
+    public void setColor(String color) { this.color = color; }
 
     public Integer getContenidoMl() { return contenidoMl; }
 
