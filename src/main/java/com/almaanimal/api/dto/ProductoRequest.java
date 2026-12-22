@@ -72,8 +72,22 @@ public record ProductoRequest(
 
         Boolean activo,
 
-        Boolean destacado
+        Boolean destacado,
+
+        @Min(value = 0, message = "El stock original no puede ser negativo")
+        Integer stockOriginal
 ) {
+
+    // Compatibilidad con las llamadas Java existentes (altas y pruebas).
+    public ProductoRequest(String nombre, String descripcion, BigDecimal precio,
+            BigDecimal precioAnterior, String descuento, Integer stock,
+            Integer stockCritico, String categoria, String imagen, String proposito,
+            String ingredientes, String modoUso, String advertencia, Integer contenidoMl,
+            Boolean activo, Boolean destacado) {
+        this(nombre, descripcion, precio, precioAnterior, descuento, stock,
+                stockCritico, categoria, imagen, proposito, ingredientes, modoUso,
+                advertencia, contenidoMl, activo, destacado, null);
+    }
 
     public ProductoRequest {
         precio = normalizarPrecio(precio);

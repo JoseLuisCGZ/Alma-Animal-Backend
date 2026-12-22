@@ -3,6 +3,7 @@ package com.almaanimal.api.service;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -91,6 +92,18 @@ public class ProductoService {
     ) {
 
         Producto producto = buscarParaActualizar(id);
+
+        // La lectura se realiza bajo el mismo bloqueo que reserva y repone unidades.
+        // No aceptar formularios antiguos, ni clientes que omitan la referencia.
+        if (request.stockOriginal() == null || request.stockOriginal() < 0) {
+            throw new BusinessException("Vuelve a abrir el formulario para comprobar el stock actual.",
+                    HttpStatus.CONFLICT);
+        }
+        if (!Objects.equals(producto.getStock(), request.stockOriginal())) {
+            throw new BusinessException("El stock cambió mientras editabas el producto. " +
+                    "Vuelve al listado y abre el formulario nuevamente antes de guardar.",
+                    HttpStatus.CONFLICT);
+        }
 
         aplicar(producto, request);
 
