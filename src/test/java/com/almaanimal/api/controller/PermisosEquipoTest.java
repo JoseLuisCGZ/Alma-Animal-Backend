@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {ProductoController.class, ImagenProductoController.class,
-        DescuentoController.class, BoletaController.class, UsuarioController.class, EnvioController.class, CategoriaController.class},
+        DescuentoController.class, BoletaController.class, UsuarioController.class, EnvioController.class, CategoriaController.class, PerfilController.class},
         properties = "app.cors.allowed-origins=http://localhost:5173")
 @Import({SecurityConfig.class, JwtAuthFilter.class})
 @ActiveProfiles("prod")
@@ -38,6 +38,7 @@ class PermisosEquipoTest {
     @MockitoBean BoletaService pedidos;
     @MockitoBean UsuarioService usuarioService;
     @MockitoBean TarifaEnvioService envios;
+    @MockitoBean PerfilService perfil;
 
     @Test void webhookNoDisponibleEnProduccionNiConCsrf() throws Exception {
         mvc.perform(post("/api/v1/pagos/mercadopago/webhook")
@@ -114,6 +115,34 @@ class PermisosEquipoTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Juguetes\",\"activo\":true,\"orden\":0}"))
                 .andExpect(status().isCreated());
         verify(categorias).crear(any());
+    }
+    @Test void clienteActualizaPerfilConCsrf() throws Exception {
+        mvc.perform(put("/api/v1/auth/perfil").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE)))
+                .cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Ana\",\"apellidos\":\"Demo\"}"))
+                .andExpect(status().isOk());
+        verify(perfil).actualizar(eq("CLIENTE"), any());
+    }
+    @Test void perfilSinCsrfNoSeEdita() throws Exception {
+        mvc.perform(put("/api/v1/auth/perfil").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE)))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Ana\",\"apellidos\":\"Demo\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(perfil);
+    }
+    @Test void administradorNoUsaCambioClaveCliente() throws Exception {
+        mvc.perform(post("/api/v1/auth/perfil/contrasena").cookie(new Cookie("__Host-alma_session", token(Rol.ADMINISTRADOR)))
+                .cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"actual\":\"anterior de prueba\",\"nueva\":\"nueva de prueba\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(perfil);
+    }
+    @Test void clienteCambiaClaveYRecibeCookieExpirada() throws Exception {
+        mvc.perform(post("/api/v1/auth/perfil/contrasena").cookie(new Cookie("__Host-alma_session", token(Rol.CLIENTE)))
+                .cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"actual\":\"anterior de prueba\",\"nueva\":\"nueva de prueba\"}"))
+                .andExpect(status().isNoContent())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie().maxAge("__Host-alma_session", 0));
+        verify(perfil).cambiarClave(eq("CLIENTE"), any());
     }
     @Test void vendedorCreaCupon() throws Exception {
         mvc.perform(post("/api/v1/descuentos").cookie(new Cookie("__Host-alma_session", token(Rol.VENDEDOR))).cookie(new Cookie("__Host-alma_csrf", "csrf-demo")).header("X-XSRF-TOKEN", "csrf-demo")

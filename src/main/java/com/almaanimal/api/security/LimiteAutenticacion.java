@@ -12,7 +12,8 @@ final class LimiteAutenticacion {
         LOGIN(15, Duration.ofMinutes(5)),
         REGISTRO(5, Duration.ofMinutes(10)),
         CORREO(5, Duration.ofMinutes(10)),
-        CONFIRMAR(10, Duration.ofMinutes(10));
+        CONFIRMAR(10, Duration.ofMinutes(10)),
+        CLAVE(5, Duration.ofMinutes(10));
 
         final int maximo;
         final long ventana;
