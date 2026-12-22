@@ -37,7 +37,7 @@ class AuthServiceTest {
     @BeforeEach
     void preparar() {
         JwtService jwt = new JwtService("clave-de-prueba-con-mas-de-treinta-y-dos-caracteres-123", 60);
-        authService = new AuthService(usuarioRepository, encoder, jwt, usuarioService);
+        authService = new AuthService(usuarioRepository, encoder, jwt, usuarioService, org.mockito.Mockito.mock(MfaEquipoService.class));
 
         usuario = new Usuario();
         usuario.setId(1L);

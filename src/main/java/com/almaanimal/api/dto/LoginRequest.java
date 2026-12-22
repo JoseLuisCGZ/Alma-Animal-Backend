@@ -9,5 +9,8 @@ public record LoginRequest(
         String correo,
 
         @NotBlank(message = "La contraseña es obligatoria")
-        String contrasena) {
+        String contrasena,
+        @jakarta.validation.constraints.Size(max=64)
+        String codigoMfa) {
+    public LoginRequest(String correo,String contrasena) { this(correo,contrasena,null); }
 }

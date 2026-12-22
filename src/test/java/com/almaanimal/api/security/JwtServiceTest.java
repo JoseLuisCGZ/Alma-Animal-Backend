@@ -40,7 +40,7 @@ class JwtServiceTest {
                 .subject("admin@duoc.cl")
                 .claim("rol", "ADMINISTRADOR")
                 .claim("uid", 7L)
-                .claim("inicioSesion", inicioSesion)
+                .claim("inicioSesion", inicioSesion).claim("mfa",true)
                 .issuedAt(new Date(ahora - 1_000L))
                 .expiration(new Date(vencimiento))
                 .signWith(
@@ -58,7 +58,7 @@ class JwtServiceTest {
         JwtService jwt = new JwtService(SECRETO, 60);
 
         Claims claims = jwt.leer(
-                jwt.generar(usuario())
+                jwt.generarEquipoVerificado(usuario())
         );
 
         assertEquals(
@@ -122,7 +122,7 @@ class JwtServiceTest {
         assertThrows(
                 JwtException.class,
                 () -> validador.leer(
-                        emisor.generar(usuario())
+                        emisor.generarEquipoVerificado(usuario())
                 )
         );
     }
@@ -144,7 +144,7 @@ class JwtServiceTest {
     void renovarConservaElInicioOriginalDeSesion() {
         JwtService jwt = new JwtService(SECRETO, 120);
 
-        String original = jwt.generar(usuario());
+        String original = jwt.generarEquipoVerificado(usuario());
         Claims claimsOriginal = jwt.leer(original);
 
         String renovado = jwt.renovar(

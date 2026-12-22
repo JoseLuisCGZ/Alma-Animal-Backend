@@ -73,8 +73,48 @@ public class MercadoPagoPedidosApi {
         try {
             var n = api.get().uri("/v1/orders/{id}", id).headers(h -> h.setBearerAuth(token))
                     .accept(MediaType.APPLICATION_JSON).retrieve().body(JsonNode.class);
-            return interpretar(n, p.referencia, p.total, id);
+            Orden orden = interpretar(n, p.referencia, p.total, id);
+            if (orden.acreditado()) return orden;
+            // Una discrepancia ya observada no desaparece por una respuesta vacía posterior.
+            if ("pagos_encontrados".equals(p.detalleEstado)) return enRevision(orden, "pagos_encontrados");
+            // Consulta secundaria de solo lectura. Nunca acredita desde Payments API.
+            if ("created".equals(orden.estado()) || orden.cancelado()
+                    || "action_required".equals(orden.estado())) {
+                try {
+                    var resultado = api.get().uri(b -> b.path("/v1/payments/search")
+                            .queryParam("external_reference", p.referencia)
+                            .queryParam("sort", "date_created").queryParam("criteria", "desc")
+                            .queryParam("limit", 1).build())
+                            .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON)
+                            .retrieve().body(JsonNode.class);
+                    return contrastarPagos(orden, resultado, p.referencia);
+                } catch (RestClientException e) {
+                    return enRevision(orden, "verificacion_no_disponible");
+                }
+            }
+            return orden;
         } catch (RestClientException e) { throw remoto(e); }
+    }
+
+    static Orden contrastarPagos(Orden orden, JsonNode resultado, String referencia) {
+        if (orden.acreditado()) return orden;
+        if (resultado == null || !resultado.path("results").isArray()
+                || !resultado.path("paging").path("total").isIntegralNumber())
+            return enRevision(orden, "verificacion_no_disponible");
+        JsonNode filas = resultado.path("results");
+        long total = resultado.path("paging").path("total").asLong(-1);
+        if (total < 0 || (total == 0 && !filas.isEmpty()) || (total > 0 && filas.isEmpty()))
+            return enRevision(orden, "verificacion_no_disponible");
+        for (JsonNode pago : filas) {
+            if (!referencia.equals(pago.path("external_reference").asText()))
+                return enRevision(orden, "verificacion_no_disponible");
+        }
+        // Incluso un intento rechazado requiere conciliar primero si la orden contradice Payments.
+        return total > 0 ? enRevision(orden, "pagos_encontrados") : orden;
+    }
+
+    private static Orden enRevision(Orden orden, String motivo) {
+        return new Orden(orden.id(), "revision", motivo, orden.pagado(), null, false, false);
     }
 
     Orden recuperar(PagoPedido p) {

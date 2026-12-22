@@ -112,7 +112,7 @@ class PrivacidadUsuariosTest {
         Usuario u = usuario(Rol.CLIENTE); u.cambiarBloqueo(true);
         when(repo.findByCorreoIgnoreCase(u.getCorreo())).thenReturn(Optional.of(u));
         JwtService jwt=mock(JwtService.class);
-        AuthService auth=new AuthService(repo,encoder,jwt,servicio);
+        AuthService auth=new AuthService(repo,encoder,jwt,servicio,mock(MfaEquipoService.class));
         assertThrows(BadCredentialsException.class, () -> auth.login(new LoginRequest(u.getCorreo(),CLAVE)));
         verifyNoInteractions(jwt);
     }

@@ -46,6 +46,7 @@ class PermisosEquipoTest {
         when(claims.getSubject()).thenReturn(correo);
         when(claims.get("rol", String.class)).thenReturn(rol.name());
         when(claims.get("uid")).thenReturn(1L);
+        when(claims.get("mfa")).thenReturn(rol != Rol.CLIENTE);
         when(jwt.leer(rol.name())).thenReturn(claims);
         when(usuarios.findByCorreoIgnoreCase(correo)).thenReturn(Optional.of(usuario));
         return rol.name();

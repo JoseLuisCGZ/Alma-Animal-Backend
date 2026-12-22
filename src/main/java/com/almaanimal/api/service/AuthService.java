@@ -19,8 +19,10 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final UsuarioService usuarioService;
+    private final MfaEquipoService mfa;
     public AuthService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder,
-                       JwtService jwtService, UsuarioService usuarioService) {
+                       JwtService jwtService, UsuarioService usuarioService, MfaEquipoService mfa) {
+        this.mfa = mfa;
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -34,6 +36,17 @@ public class AuthService {
         }
         if (!u.accesoHabilitado()) {
             throw new BadCredentialsException("Verifica tu correo mediante el enlace de activación o recuperación de cuenta");
+        }
+        if (u.getRol() != Rol.CLIENTE) {
+            var resultado = mfa.verificar(u, request.codigoMfa());
+            switch (resultado) {
+                case REQUERIDO -> throw new com.almaanimal.api.exception.BusinessException("MFA_REQUERIDO", org.springframework.http.HttpStatus.CONFLICT);
+                case NO_CONFIGURADO -> throw new com.almaanimal.api.exception.BusinessException("Configura primero el segundo factor con el responsable técnico.", org.springframework.http.HttpStatus.FORBIDDEN);
+                case LIMITE -> throw new com.almaanimal.api.exception.BusinessException("Demasiados intentos. Espera cinco minutos.", org.springframework.http.HttpStatus.TOO_MANY_REQUESTS);
+                case NO_DISPONIBLE -> throw new com.almaanimal.api.exception.BusinessException("Segundo factor no disponible. Contacta con soporte.", org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+                case INVALIDO -> throw new BadCredentialsException("Código de seguridad incorrecto, vencido o ya utilizado.");
+                case OK -> { return new AuthResponse(jwtService.generarEquipoVerificado(u), UsuarioResponse.from(u)); }
+            }
         }
         return new AuthResponse(jwtService.generar(u), UsuarioResponse.from(u));
     }

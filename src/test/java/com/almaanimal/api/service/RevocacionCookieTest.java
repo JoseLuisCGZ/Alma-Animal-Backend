@@ -12,7 +12,7 @@ class RevocacionCookieTest {
         Usuario u=new Usuario();u.setId(7L);u.setCorreo("demo@example.com");u.marcarCorreoVerificado();
         var repo=mock(UsuarioRepository.class);when(repo.buscarParaAdministrar(7L)).thenReturn(Optional.of(u));
         var jwt=new JwtService("clave-de-prueba-con-mas-de-treinta-y-dos-caracteres-123",30);
-        var auth=new AuthService(repo,mock(PasswordEncoder.class),jwt,mock(UsuarioService.class));
+        var auth=new AuthService(repo,mock(PasswordEncoder.class),jwt,mock(UsuarioService.class),mock(MfaEquipoService.class));
         String viejo=jwt.generar(u);auth.cerrarSesiones(viejo);
         assertFalse(JwtService.sesionVigente(u,jwt.leer(viejo)));
         String nuevo=jwt.generar(u);auth.cerrarSesiones(viejo);
