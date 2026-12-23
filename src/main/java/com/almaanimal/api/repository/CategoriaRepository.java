@@ -23,4 +23,7 @@ public interface CategoriaRepository extends JpaRepository<Categoria, Long> {
     // antes de que otra transaccion cambiara la visibilidad de la categoria.
     @Query(value = "SELECT id FROM categorias WHERE id = :id AND activo = TRUE FOR UPDATE", nativeQuery = true)
     Optional<Long> bloquearActiva(@Param("id") Long id);
+
+    @Query(value = "SELECT grupo FROM categorias WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<String> grupoActualParaProducto(@Param("id") Long id);
 }

@@ -106,7 +106,12 @@ public class ProductoService {
         }
 
         if (!Objects.equals(producto.getTipoProducto(), request.tipoProducto())) {
-            throw new BusinessException("El tipo del producto no se puede cambiar. Crea otro producto.", HttpStatus.CONFLICT);
+            if (producto.isActivo() || !Boolean.FALSE.equals(request.activo())) {
+                throw new BusinessException("Desactiva el producto antes de cambiar su tipo y guárdalo desactivado.", HttpStatus.CONFLICT);
+            }
+            if (productoRepository.referenciaPedidoParaCambioTipo(id).isPresent()) {
+                throw new BusinessException("El producto tiene historial de pedidos. Crea otro producto para conservarlo.", HttpStatus.CONFLICT);
+            }
         }
         aplicar(producto, request);
 
@@ -168,6 +173,15 @@ public class ProductoService {
         boolean visible = r.activo() == null ? producto.isActivo() : r.activo();
         if (visible && categoriaRepository.bloquearActiva(categoria.getId()).isEmpty()) {
             throw new BusinessException("Selecciona una categoría activa antes de publicar el producto.", HttpStatus.CONFLICT);
+        }
+
+        String grupo = categoriaRepository.grupoActualParaProducto(categoria.getId())
+                .orElseThrow(() -> new BusinessException("La subcategoría ya no existe.", HttpStatus.CONFLICT));
+        boolean grupoCompatible = "FLORAL".equals(r.tipoProducto())
+                ? "FLORAL".equals(grupo)
+                : "ACCESORIOS".equals(grupo) || "OTROS".equals(grupo);
+        if (!grupoCompatible) {
+            throw new BusinessException("Selecciona una subcategoría compatible con el tipo de producto.", HttpStatus.CONFLICT);
         }
 
         if (r.precioAnterior() != null &&

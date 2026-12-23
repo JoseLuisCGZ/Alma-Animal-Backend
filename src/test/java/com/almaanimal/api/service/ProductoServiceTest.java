@@ -68,6 +68,7 @@ class ProductoServiceTest {
         when(categorias.findByNombreIgnoreCase("Terapia floral")).thenReturn(Optional.of(c));
         c.setId(1L);
         when(categorias.bloquearActiva(1L)).thenReturn(Optional.of(1L));
+        when(categorias.grupoActualParaProducto(1L)).thenReturn(Optional.of("FLORAL"));
         when(repo.save(p)).thenReturn(p);
         ProductoService servicio = new ProductoService(repo, categorias);
         assertEquals(25, servicio.actualizar("demo", solicitud(17, 25)).stock());
@@ -84,6 +85,7 @@ class ProductoServiceTest {
         when(categorias.findByNombreIgnoreCase("Terapia floral")).thenReturn(Optional.of(c));
         c.setId(1L);
         when(categorias.bloquearActiva(1L)).thenReturn(Optional.of(1L));
+        when(categorias.grupoActualParaProducto(1L)).thenReturn(Optional.of("FLORAL"));
         when(repo.save(p)).thenReturn(p);
         ProductoService servicio = new ProductoService(repo, categorias);
         assertEquals(0, servicio.actualizar("demo", solicitud(0, 0)).stock());
@@ -118,6 +120,7 @@ class ProductoServiceTest {
         Categoria c = new Categoria(); c.setId(1L); c.setNombre("Accesorios");
         when(categorias.findByNombreIgnoreCase("Accesorios")).thenReturn(Optional.of(c));
         when(categorias.bloquearActiva(1L)).thenReturn(Optional.of(1L));
+        when(categorias.grupoActualParaProducto(1L)).thenReturn(Optional.of("ACCESORIOS"));
         when(repo.save(any(Producto.class))).thenAnswer(i -> i.getArgument(0));
         var respuesta = new ProductoService(repo, categorias).crear(accesorio(null));
         assertEquals("ACCESORIO", respuesta.tipoProducto());

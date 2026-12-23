@@ -18,6 +18,10 @@ public interface ProductoRepository
     boolean existsByCategoriaIdAndActivoTrue(Long categoriaId);
     boolean existsByCategoriaId(Long categoriaId);
 
+    // Lectura actual bajo el bloqueo del producto, incluso si existe una instantánea previa.
+    @Query(value = "SELECT id FROM pedido_items WHERE producto_id = :id LIMIT 1 FOR UPDATE", nativeQuery = true)
+    Optional<Long> referenciaPedidoParaCambioTipo(@Param("id") String id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Producto p WHERE p.id = :id")
     Optional<Producto> buscarParaActualizarStock(
