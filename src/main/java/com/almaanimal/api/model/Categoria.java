@@ -6,6 +6,16 @@ import jakarta.persistence.*;
 @Table(name = "categorias")
 public class Categoria {
 
+    @Column(name = "caracteristicas", columnDefinition = "TEXT")
+    private String caracteristicasJson;
+
+    public java.util.List<Caracteristicas.Definicion> getCaracteristicas() {
+        return Caracteristicas.definiciones(caracteristicasJson);
+    }
+    public void setCaracteristicas(java.util.List<Caracteristicas.Definicion> datos) {
+        this.caracteristicasJson = Caracteristicas.escribir(datos);
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

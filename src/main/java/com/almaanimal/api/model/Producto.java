@@ -7,6 +7,16 @@ import java.math.BigDecimal;
 @Table(name = "productos")
 public class Producto {
 
+    @Column(name = "caracteristicas", columnDefinition = "TEXT")
+    private String caracteristicasJson;
+
+    public java.util.List<Caracteristicas.Valor> getCaracteristicas() {
+        return Caracteristicas.valores(caracteristicasJson);
+    }
+    public void setCaracteristicas(java.util.List<Caracteristicas.Valor> datos) {
+        this.caracteristicasJson = Caracteristicas.escribir(datos);
+    }
+
     @Id
     @Column(length = 100)
     private String id;

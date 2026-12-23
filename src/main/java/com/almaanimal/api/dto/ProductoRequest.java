@@ -86,8 +86,21 @@ public record ProductoRequest(
         String tamanio,
 
         @Size(max = 120)
-        String color
+        String color,
+
+        @Size(max = 12)
+        java.util.List<com.almaanimal.api.model.Caracteristicas.Valor> caracteristicas
 ) {
+    public ProductoRequest(String nombre, String descripcion, BigDecimal precio,
+            BigDecimal precioAnterior, String descuento, Integer stock,
+            Integer stockCritico, String categoria, String imagen, String proposito,
+            String ingredientes, String modoUso, String advertencia, Integer contenidoMl,
+            Boolean activo, Boolean destacado, Integer stockOriginal,
+            String tipoProducto, String material, String tamanio, String color) {
+        this(nombre, descripcion, precio, precioAnterior, descuento, stock, stockCritico, categoria, imagen,
+                proposito, ingredientes, modoUso, advertencia, contenidoMl, activo, destacado, stockOriginal,
+                tipoProducto, material, tamanio, color, null);
+    }
 
     // Compatibilidad con las solicitudes y pruebas anteriores.
     public ProductoRequest(String nombre, String descripcion, BigDecimal precio,

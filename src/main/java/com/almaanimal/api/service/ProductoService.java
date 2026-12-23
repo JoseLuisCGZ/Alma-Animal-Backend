@@ -193,6 +193,17 @@ public class ProductoService {
             );
         }
 
+        var esquema = com.almaanimal.api.model.Caracteristicas.definiciones(
+                categoriaRepository.caracteristicasActualesParaProducto(categoria.getId()).orElse("[]"));
+        boolean mismaCategoria = producto.getCategoria() != null && Objects.equals(producto.getCategoria().getId(), categoria.getId());
+        var anteriores = producto.getCaracteristicas();
+        if (r.caracteristicas() == null && !mismaCategoria && !anteriores.isEmpty()) {
+            throw new BusinessException("Vuelve a abrir el formulario antes de cambiar la subcategoría con características.", HttpStatus.CONFLICT);
+        }
+        var atributos = com.almaanimal.api.model.Caracteristicas.validarValores(esquema,
+                r.caracteristicas() != null ? r.caracteristicas() : mismaCategoria ? anteriores : List.of());
+        producto.setCaracteristicas(atributos);
+
         producto.setNombre(r.nombre().trim());
         producto.setDescripcion(r.descripcion());
         producto.setPrecio(r.precio());

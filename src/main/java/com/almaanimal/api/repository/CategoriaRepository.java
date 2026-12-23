@@ -26,4 +26,7 @@ public interface CategoriaRepository extends JpaRepository<Categoria, Long> {
 
     @Query(value = "SELECT grupo FROM categorias WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<String> grupoActualParaProducto(@Param("id") Long id);
+
+    @Query(value = "SELECT COALESCE(caracteristicas, '[]') FROM categorias WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<String> caracteristicasActualesParaProducto(@Param("id") Long id);
 }

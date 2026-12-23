@@ -81,6 +81,14 @@ public class CategoriaService {
             c.setColor(r.color() == null ? null : r.color().toUpperCase(java.util.Locale.ROOT));
             c.setDescripcion(r.descripcion() == null || r.descripcion().isBlank() ? null : r.descripcion().strip());
         }
+        if (r.caracteristicas() != null) {
+            var definiciones = com.almaanimal.api.model.Caracteristicas.validarDefiniciones(r.caracteristicas());
+            if (c.getId() != null && !com.almaanimal.api.model.Caracteristicas.cambioCompatible(c.getCaracteristicas(), definiciones)
+                    && productos.existsByCategoriaId(c.getId())) {
+                throw new BusinessException("Esta subcategoría tiene productos. Puedes añadir campos opcionales, pero no eliminar ni modificar las definiciones existentes.", HttpStatus.CONFLICT);
+            }
+            c.setCaracteristicas(definiciones);
+        }
         c.setNombre(nombre);
         c.setActivo(r.activo());
         c.setOrden(r.orden());
