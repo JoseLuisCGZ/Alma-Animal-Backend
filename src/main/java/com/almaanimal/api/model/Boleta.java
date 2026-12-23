@@ -26,6 +26,20 @@ public class Boleta {
     @Column(name = "solicitud_huella", length = 64, updatable = false)
     private String solicitudHuella;
 
+    @Column(name = "version_condiciones", length = 40, updatable = false)
+    private String versionCondiciones;
+    @Column(name = "condiciones_aceptadas_utc", updatable = false)
+    private LocalDateTime condicionesAceptadasUtc;
+
+    public String getVersionCondiciones() { return versionCondiciones; }
+    public LocalDateTime getCondicionesAceptadasUtc() { return condicionesAceptadasUtc; }
+    public void registrarCondiciones(String version, LocalDateTime fechaUtc) {
+        if (versionCondiciones != null || condicionesAceptadasUtc != null || version == null || fechaUtc == null)
+            throw new IllegalStateException("Aceptación de condiciones inválida o ya registrada");
+        versionCondiciones = version;
+        condicionesAceptadasUtc = fechaUtc;
+    }
+
     @Column(name = "cliente_nombre", length = 150)
     private String clienteNombre;
     @Column(name = "cliente_correo", length = 100)

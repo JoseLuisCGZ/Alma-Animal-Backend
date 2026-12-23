@@ -147,6 +147,11 @@ public class BoletaService {
             return BoletaResponse.from(existente);
         }
 
+        // Los reintentos históricos se resuelven arriba, sin fabricar aceptaciones.
+        // Toda reserva nueva exige una aceptación explícita de la versión mostrada.
+        if (!CondicionesCompra.aceptacionValida(request.condicionesAceptadas(), request.versionCondiciones())) {
+            throw new BusinessException("Lee y acepta las condiciones vigentes antes de continuar. Si cambiaron, recarga la página.", HttpStatus.BAD_REQUEST);
+        }
         Descuento cupon = null;
         if (!codigo.isEmpty()) {
             // Bloquea el cupón antes de contar pedidos: clientes distintos no pueden
@@ -180,6 +185,7 @@ public class BoletaService {
         boleta.setInvitadoId(invitado == null ? null : invitado.id());
         boleta.setSolicitudId(request.solicitudId());
         boleta.setSolicitudHuella(huella);
+        boleta.registrarCondiciones(CondicionesCompra.VERSION, LocalDateTime.now(java.time.ZoneOffset.UTC));
         boleta.setClienteNombre(request.clienteNombre().trim());
         boleta.setClienteCorreo(invitado == null ? request.clienteCorreo().trim() : invitado.correo());
         boleta.setClienteTelefono(request.clienteTelefono());
@@ -270,6 +276,12 @@ public class BoletaService {
         campoHuella(texto, r.envioComuna());
         campoHuella(texto, r.envioDireccion());
         campoHuella(texto, codigo);
+        // No alterar las huellas de solicitudes históricas sin aceptación.
+        if (r.condicionesAceptadas() != null || r.versionCondiciones() != null) {
+            campoHuella(texto, "condiciones-v1");
+            campoHuella(texto, r.condicionesAceptadas() == null ? null : r.condicionesAceptadas().toString());
+            campoHuella(texto, r.versionCondiciones());
+        }
         cantidades.forEach((id, cantidad) -> {
             campoHuella(texto, id);
             campoHuella(texto, cantidad.toString());

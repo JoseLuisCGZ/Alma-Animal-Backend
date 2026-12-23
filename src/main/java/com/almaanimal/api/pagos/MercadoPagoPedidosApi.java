@@ -191,7 +191,7 @@ public class MercadoPagoPedidosApi {
         try { return n.isNumber() || n.isTextual() ? new BigDecimal(n.asText().strip()) : null; }
         catch (NumberFormatException e) { return null; }
     }
-    private static boolean idPrueba(String id) { return id != null && id.matches("ORDTST[A-Z0-9]{10,80}"); }
+    private static boolean idPrueba(String id) { return EntornoMercadoPago.PRUEBA.idValido(id); }
     private static boolean enlaceSeguro(String url) {
         try {
             URI u = URI.create(url);

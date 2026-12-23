@@ -52,7 +52,7 @@ class BoletaServiceTest {
     }
     private BoletaRequest solicitud(List<ItemRequest> items, String cupon) {
         return new BoletaRequest("Cliente Demo", CORREO, null,
-                "Región Metropolitana", "Santiago", "Dirección ficticia", items, cupon, CLAVE);
+                "Región Metropolitana", "Santiago", "Dirección ficticia", items, cupon, CLAVE, true, CondicionesCompra.VERSION);
     }
     private BoletaRequest solicitud(int cantidad) {
         return solicitud(List.of(new ItemRequest("floral-prueba", cantidad)), null);
@@ -141,6 +141,33 @@ class BoletaServiceTest {
         p.getCategoria().setGrupo("OTROS"); prepararProducto(p);
         assertThrows(BusinessException.class, () -> servicio.crear(solicitud(1), CORREO));
         assertEquals(5,p.getStock()); verify(boletaRepository, never()).save(any());
+    }
+    @Test void nuevaReservaSinAceptacionNoModificaStock() {
+        prepararUsuario();
+        var r = solicitud(1);
+        var sinAceptar = new BoletaRequest(r.clienteNombre(), r.clienteCorreo(), r.clienteTelefono(),
+                r.envioRegion(), r.envioComuna(), r.envioDireccion(), r.items(), r.cupon(), CLAVE, false, CondicionesCompra.VERSION);
+        var ex = assertThrows(BusinessException.class, () -> servicio.crear(sinAceptar, CORREO));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verifyNoInteractions(productoRepository, descuentoRepository, tarifaEnvioService);
+        verify(boletaRepository, never()).save(any());
+    }
+    @Test void invitadoNoPuedeAceptarVersionAnterior() {
+        var r = solicitud(1);
+        var anterior = new BoletaRequest(r.clienteNombre(), r.clienteCorreo(), r.clienteTelefono(),
+                r.envioRegion(), r.envioComuna(), r.envioDireccion(), r.items(), r.cupon(), CLAVE, true, "anterior");
+        var ex = assertThrows(BusinessException.class, () -> servicio.crearInvitado(anterior,new InvitadoService.Identidad(27L,CORREO)));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verifyNoInteractions(productoRepository, descuentoRepository, tarifaEnvioService);
+        verify(boletaRepository, never()).save(any());
+    }
+    @Test void guardaVersionYFechaDesdeServidor() {
+        prepararUsuario(); prepararTarifa(); Producto p=producto(5); prepararProducto(p); prepararGuardado();
+        servicio.crear(solicitud(1), CORREO);
+        var captor = org.mockito.ArgumentCaptor.forClass(Boleta.class);
+        verify(boletaRepository).save(captor.capture());
+        assertEquals(CondicionesCompra.VERSION, captor.getValue().getVersionCondiciones());
+        assertNotNull(captor.getValue().getCondicionesAceptadasUtc());
     }
     @Test void creaPendienteYReservaStock() {
         prepararUsuario(); prepararTarifa(); Producto p = producto(5); prepararProducto(p); prepararGuardado();

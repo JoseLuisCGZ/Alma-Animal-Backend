@@ -12,7 +12,13 @@ final class FirmaWebhookMercadoPago {
     private FirmaWebhookMercadoPago() {}
 
     static boolean valida(String secreto, String id, String requestId, String firma, Instant ahora) {
-        if (secreto == null || secreto.isBlank() || id == null || !id.matches("ORDTST[A-Z0-9]{10,80}")
+        return valida(secreto, id, requestId, firma, ahora, EntornoMercadoPago.PRUEBA);
+    }
+
+    // Preparado para validar firmas de un entorno explícito, sin abrir rutas productivas.
+    static boolean valida(String secreto, String id, String requestId, String firma, Instant ahora,
+            EntornoMercadoPago entorno) {
+        if (secreto == null || secreto.isBlank() || entorno == null || !entorno.idValido(id)
                 || requestId == null || !requestId.matches("[A-Za-z0-9_-]{1,128}")
                 || firma == null || firma.length() > 256 || ahora == null) return false;
         String ts = null, v1 = null;
