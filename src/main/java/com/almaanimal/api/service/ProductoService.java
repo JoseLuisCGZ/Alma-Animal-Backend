@@ -14,6 +14,7 @@ import com.almaanimal.api.dto.ProductoResponse;
 import com.almaanimal.api.exception.BusinessException;
 import com.almaanimal.api.exception.ResourceNotFoundException;
 import com.almaanimal.api.model.Categoria;
+import com.almaanimal.api.model.CatalogoLanzamiento;
 import com.almaanimal.api.model.Producto;
 import com.almaanimal.api.model.VariantesBorrador;
 import com.almaanimal.api.repository.CategoriaRepository;
@@ -21,6 +22,9 @@ import com.almaanimal.api.repository.ProductoRepository;
 
 @Service
 public class ProductoService {
+
+    @org.springframework.beans.factory.annotation.Value("${app.catalogo.solo-floral:true}")
+    private boolean soloFloral = true;
 
     private final ProductoRepository productoRepository;
     private final CategoriaRepository categoriaRepository;
@@ -38,7 +42,7 @@ public class ProductoService {
     public List<ProductoResponse> listar() {
         return productoRepository.findAll()
                 .stream()
-                .filter(Producto::isActivo)
+                .filter(p -> CatalogoLanzamiento.productoVisible(p, soloFloral))
                 .map(ProductoResponse::from)
                 .toList();
     }
@@ -57,7 +61,7 @@ public class ProductoService {
 
         Producto producto = buscar(id);
 
-        if (!producto.isActivo()) {
+        if (!CatalogoLanzamiento.productoVisible(producto, soloFloral)) {
             throw new ResourceNotFoundException(
                     "Producto no disponible"
             );

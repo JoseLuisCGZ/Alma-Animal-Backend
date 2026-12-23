@@ -41,6 +41,9 @@ public class BoletaService {
     private static final int MAX_POR_PRODUCTO = 50;
     private static final int MAX_UNIDADES = 100;
 
+    @org.springframework.beans.factory.annotation.Value("${app.catalogo.solo-floral:true}")
+    private boolean soloFloral = true;
+
     private final BoletaRepository boletaRepository;
     private final ProductoRepository productoRepository;
     private final UsuarioRepository usuarioRepository;
@@ -193,8 +196,8 @@ public class BoletaService {
             Producto producto = productoRepository.buscarParaActualizarStock(idProducto)
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Producto no encontrado: " + idProducto));
-            if (!producto.isActivo()) {
-                throw new BusinessException("Producto no disponible", HttpStatus.CONFLICT);
+            if (!CatalogoLanzamiento.productoVisible(producto, soloFloral)) {
+                throw new BusinessException("Producto no disponible en el catálogo actual", HttpStatus.CONFLICT);
             }
             var variante = InventarioVariantes.comprobar(producto, varianteId, cantidad);
             DetalleBoleta detalle = new DetalleBoleta();

@@ -22,8 +22,9 @@ class CategoriaServiceTest {
         return c;
     }
     @Test void listaPublicaConsultaSoloActivasOrdenadas() {
-        when(repo.findByActivoTrueOrderByOrdenAscNombreAscIdAsc()).thenReturn(List.of(categoria()));
-        assertEquals("Accesorios", servicio.listar().getFirst().nombre());
+        Categoria floral = new Categoria(); floral.setNombre("Familia floral"); floral.setGrupo("FLORAL");
+        when(repo.findByActivoTrueOrderByOrdenAscNombreAscIdAsc()).thenReturn(List.of(categoria(), floral));
+        assertEquals(List.of("Familia floral"), servicio.listar().stream().map(c -> c.nombre()).toList());
         verify(repo).findByActivoTrueOrderByOrdenAscNombreAscIdAsc();
         verify(repo, never()).findAllByOrderByOrdenAscNombreAscIdAsc();
     }

@@ -5,6 +5,7 @@ import com.almaanimal.api.dto.CategoriaResponse;
 import com.almaanimal.api.exception.BusinessException;
 import com.almaanimal.api.exception.ResourceNotFoundException;
 import com.almaanimal.api.model.Categoria;
+import com.almaanimal.api.model.CatalogoLanzamiento;
 import com.almaanimal.api.repository.CategoriaRepository;
 import com.almaanimal.api.repository.ProductoRepository;
 import java.util.List;
@@ -15,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CategoriaService {
+
+    @org.springframework.beans.factory.annotation.Value("${app.catalogo.solo-floral:true}")
+    private boolean soloFloral = true;
 
     private final CategoriaRepository categoriaRepository;
     private final ProductoRepository productos;
@@ -27,7 +31,7 @@ public class CategoriaService {
     @Transactional(readOnly = true)
     public List<CategoriaResponse> listar() {
         return categoriaRepository.findByActivoTrueOrderByOrdenAscNombreAscIdAsc()
-                .stream().map(CategoriaResponse::from).toList();
+                .stream().filter(c -> CatalogoLanzamiento.categoriaVisible(c, soloFloral)).map(CategoriaResponse::from).toList();
     }
 
     @Transactional(readOnly = true)

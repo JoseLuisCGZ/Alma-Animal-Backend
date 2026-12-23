@@ -45,7 +45,7 @@ class BoletaServiceTest {
         p.setNombre("Preparado de prueba");
         p.setPrecio(new BigDecimal("10000"));
         p.setStock(stock);
-        Categoria c = new Categoria();
+        Categoria c = new Categoria(); c.setGrupo("FLORAL");
         c.setNombre("Terapia floral");
         p.setCategoria(c);
         return p;
@@ -87,7 +87,9 @@ class BoletaServiceTest {
         when(boletaRepository.buscarParaCambiarEstado(9L)).thenReturn(Optional.of(b));
     }
     private Producto productoConVariantes() {
-        Producto p = producto(7); p.setTipoProducto("ACCESORIO");
+        Producto p = producto(7); p.setTipoProducto("ACCESORIO"); p.getCategoria().setGrupo("ACCESORIOS");
+        // Pruebas de la versión futura, no habilitan las ventas en ejecución real.
+        org.springframework.test.util.ReflectionTestUtils.setField(servicio, "soloFloral", false);
         p.setVariantesBorrador(VariantesBorrador.validar(new VariantesBorrador.Config(true,false,
                 List.of(new VariantesBorrador.Color("Azul","#345678"),new VariantesBorrador.Color("Negro","#222222")), List.of(),
                 List.of(new VariantesBorrador.Item("Azul","",5,true),new VariantesBorrador.Item("Negro","",2,true)))));
@@ -121,6 +123,24 @@ class BoletaServiceTest {
         when(boletaRepository.findByInvitadoIdAndSolicitudId(27L,CLAVE)).thenReturn(Optional.of(existente));
         assertThrows(BusinessException.class,()->servicio.crearInvitado(r,new InvitadoService.Identidad(27L,CORREO)));
         verifyNoInteractions(productoRepository,usuarioRepository,descuentoRepository,tarifaEnvioService);
+    }
+    @Test void lanzamientoRechazaAccesorioActivoRegistrado() {
+        prepararUsuario(); prepararTarifa(); Producto p = producto(5);
+        p.setTipoProducto("ACCESORIO"); p.getCategoria().setGrupo("ACCESORIOS"); prepararProducto(p);
+        assertThrows(BusinessException.class, () -> servicio.crear(solicitud(1), CORREO));
+        assertEquals(5,p.getStock()); verify(boletaRepository, never()).save(any());
+    }
+    @Test void lanzamientoRechazaOtrosProductosInvitado() {
+        prepararTarifa(); Producto p = producto(5);
+        p.setTipoProducto("ACCESORIO"); p.getCategoria().setGrupo("OTROS"); prepararProducto(p);
+        assertThrows(BusinessException.class, () -> servicio.crearInvitado(solicitud(1), new InvitadoService.Identidad(27L,CORREO)));
+        assertEquals(5,p.getStock()); verify(boletaRepository, never()).save(any());
+    }
+    @Test void lanzamientoRechazaFloralDeCategoriaIncompatible() {
+        prepararUsuario(); prepararTarifa(); Producto p = producto(5);
+        p.getCategoria().setGrupo("OTROS"); prepararProducto(p);
+        assertThrows(BusinessException.class, () -> servicio.crear(solicitud(1), CORREO));
+        assertEquals(5,p.getStock()); verify(boletaRepository, never()).save(any());
     }
     @Test void creaPendienteYReservaStock() {
         prepararUsuario(); prepararTarifa(); Producto p = producto(5); prepararProducto(p); prepararGuardado();
