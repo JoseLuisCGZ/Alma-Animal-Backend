@@ -19,6 +19,22 @@ public class Categoria {
     @Column(nullable = false)
     private Integer orden = 0;
 
+    @Column(nullable = false, length = 16)
+    private String grupo = "OTROS";
+
+    @Column(length = 7)
+    private String color;
+
+    @Column(length = 250)
+    private String descripcion;
+
+    public String getGrupo() { return grupo; }
+    public void setGrupo(String grupo) { this.grupo = grupo; }
+    public String getColor() { return color; }
+    public void setColor(String color) { this.color = color; }
+    public String getDescripcion() { return descripcion; }
+    public void setDescripcion(String descripcion) { this.descripcion = descripcion; }
+
     public boolean isActivo() { return activo; }
     public void setActivo(boolean activo) { this.activo = activo; }
     public Integer getOrden() { return orden; }

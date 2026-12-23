@@ -104,6 +104,7 @@ public class CorreoCompraLocal {
                 .append("\nDespacho: ").append(clp(p.costoEnvio()))
                 .append("\nTotal acreditado: ").append(clp(p.total()))
                 .append("\n\nConsulta Mis pedidos en Alma Animal: http://localhost:5173/mi-cuenta")
+                .append("\nSi compraste como invitado, verifica nuevamente tu correo en: http://localhost:5173/pedidos-invitado")
                 .append("\n\nEntorno academico. No se realizo un cobro real. Este correo no es una boleta tributaria.");
         m.setText(t.toString());
         return m;

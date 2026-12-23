@@ -14,7 +14,13 @@ import com.almaanimal.api.exception.BusinessException;
 
 @Service
 public class GoogleTokenService {
-    public record Identidad(String sub, String correo) {}
+    public record Identidad(String sub, String correo, String nombre, String apellidos) {
+        public Identidad(String sub, String correo) { this(sub, correo, null, null); }
+        public boolean perfilCompleto() {
+            return nombre != null && !nombre.isBlank() && nombre.trim().length() <= 50
+                    && apellidos != null && !apellidos.isBlank() && apellidos.trim().length() <= 100;
+        }
+    }
     private final NimbusJwtDecoder decoder;
     private final String clientId;
     public GoogleTokenService(@Value("${GOOGLE_CLIENT_ID:}") String clientId) {
@@ -45,7 +51,7 @@ public class GoogleTokenService {
             if (!dominio.equals("gmail.com") && (hd == null || !hd.equalsIgnoreCase(dominio))) {
                 throw new BadCredentialsException("Para este correo utiliza el registro o inicio de sesión tradicional");
             }
-            return new Identidad(sub, correo);
+            return new Identidad(sub, correo, jwt.getClaimAsString("given_name"), jwt.getClaimAsString("family_name"));
         } catch (JwtException | IllegalArgumentException ex) {
             throw new BadCredentialsException("No se pudo verificar la credencial de Google");
         }

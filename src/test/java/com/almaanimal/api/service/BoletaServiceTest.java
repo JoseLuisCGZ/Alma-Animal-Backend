@@ -96,6 +96,54 @@ class BoletaServiceTest {
         assertEquals(0, r.descuento().signum());
         assertEquals(0, new BigDecimal("3990").compareTo(r.costoEnvio()));
     }
+    @Test void invitadoReservaConIdentidadSeparadaYCorreoVerificado() {
+        prepararTarifa(); Producto p = producto(5); prepararProducto(p); prepararGuardado();
+        var identidad = new InvitadoService.Identidad(27L, CORREO);
+        BoletaResponse r = servicio.crearInvitado(solicitud(2), identidad);
+        assertNull(r.usuarioId()); assertEquals(CORREO, r.clienteCorreo());
+        assertEquals(3, p.getStock());
+        assertEquals(0, new BigDecimal("23990").compareTo(r.total()));
+        verify(boletaRepository).save(argThat(b -> b.getUsuario()==null && Long.valueOf(27L).equals(b.getInvitadoId())));
+        verifyNoInteractions(usuarioRepository);
+    }
+    @Test void invitadoNoPuedeUsarCorreoAjeno() {
+        assertThrows(BusinessException.class, () -> servicio.crearInvitado(solicitud(1),
+                new InvitadoService.Identidad(27L, "otro@example.com")));
+        verifyNoInteractions(boletaRepository, productoRepository, usuarioRepository);
+    }
+    @Test void invitadoSoloUnaReservaPendiente() {
+        prepararTarifa();
+        when(boletaRepository.countByInvitadoIdAndEstado(27L, "Pendiente de pago")).thenReturn(1L);
+        assertThrows(BusinessException.class, () -> servicio.crearInvitado(solicitud(1),
+                new InvitadoService.Identidad(27L, CORREO)));
+        verifyNoInteractions(productoRepository, usuarioRepository);
+        verify(boletaRepository, never()).save(any());
+    }
+    @Test void invitadoNoPuedeUsarCuponLimitadoPorCliente() {
+        Descuento d = new Descuento(); d.setCodigo("ALMA10"); d.setPorcentaje(10); d.setLimiteCliente(1);
+        when(descuentoRepository.findByCodigo("ALMA10")).thenReturn(Optional.of(d));
+        assertThrows(BusinessException.class, () -> servicio.crearInvitado(
+                solicitud(List.of(new ItemRequest("floral-prueba",1)), "ALMA10"),
+                new InvitadoService.Identidad(27L, CORREO)));
+        verifyNoInteractions(productoRepository, usuarioRepository);
+        verify(boletaRepository, never()).save(any());
+    }
+    @Test void invitadoRecuperaSoloPorSuIdentidad() {
+        when(boletaRepository.findByInvitadoIdAndSolicitudId(27L, CLAVE)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> servicio.recuperarSolicitudInvitado(CLAVE,
+                new InvitadoService.Identidad(27L, CORREO)));
+        verify(boletaRepository).findByInvitadoIdAndSolicitudId(27L, CLAVE);
+        verifyNoInteractions(usuarioRepository);
+    }
+    @Test void invitadoReintentaSinReservarOtraVez() {
+        BoletaRequest r = solicitud(1);
+        Boleta existente = new Boleta(); existente.setId(42L); existente.setInvitadoId(27L);
+        existente.setSolicitudHuella(BoletaService.huellaSolicitud(r, "", java.util.Map.of("floral-prueba",1L)));
+        when(boletaRepository.findByInvitadoIdAndSolicitudId(27L, CLAVE)).thenReturn(Optional.of(existente));
+        assertEquals(42L, servicio.crearInvitado(r, new InvitadoService.Identidad(27L,CORREO)).id());
+        verifyNoInteractions(productoRepository, usuarioRepository, descuentoRepository, tarifaEnvioService);
+        verify(boletaRepository, never()).save(any());
+    }
     @Test void rechazaStockInsuficiente() {
         prepararUsuario(); prepararTarifa(); Producto p = producto(1); prepararProducto(p);
         assertThrows(BusinessException.class, () -> servicio.crear(solicitud(2), CORREO));

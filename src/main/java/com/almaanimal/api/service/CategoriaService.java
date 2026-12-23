@@ -66,6 +66,21 @@ public class CategoriaService {
                 .filter(otra -> !java.util.Objects.equals(otra.getId(), c.getId())).isPresent()) {
             throw new BusinessException("Ya existe una categoría con ese nombre", HttpStatus.CONFLICT);
         }
+        // Las llamadas antiguas sin grupo conservan los metadatos existentes.
+        if (r.grupo() != null) {
+            if (!java.util.Set.of("FLORAL", "ACCESORIOS", "OTROS").contains(r.grupo())
+                    || (r.color() != null && !r.color().matches("#[0-9a-fA-F]{6}"))
+                    || (r.descripcion() != null && r.descripcion().strip().length() > 250)) {
+                throw new BusinessException("Grupo, color o descripción inválidos", HttpStatus.BAD_REQUEST);
+            }
+            if (c.getId() != null && !r.grupo().equals(c.getGrupo())
+                    && productos.existsByCategoriaId(c.getId())) {
+                throw new BusinessException("Traslada primero los productos de esta subcategoría antes de cambiar su grupo.", HttpStatus.CONFLICT);
+            }
+            c.setGrupo(r.grupo());
+            c.setColor(r.color() == null ? null : r.color().toUpperCase(java.util.Locale.ROOT));
+            c.setDescripcion(r.descripcion() == null || r.descripcion().isBlank() ? null : r.descripcion().strip());
+        }
         c.setNombre(nombre);
         c.setActivo(r.activo());
         c.setOrden(r.orden());

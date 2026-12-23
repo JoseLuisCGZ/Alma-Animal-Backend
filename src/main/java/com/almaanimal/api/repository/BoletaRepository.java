@@ -18,6 +18,10 @@ public interface BoletaRepository extends JpaRepository<Boleta, Long> {
     long countByCuponAndEstadoNot(String cupon, String estado);
     long countByCuponAndUsuarioIdAndEstadoNot(String cupon, Long usuarioId, String estado);
     Optional<Boleta> findByUsuarioIdAndSolicitudId(Long usuarioId, String solicitudId);
+    Optional<Boleta> findByInvitadoIdAndSolicitudId(Long invitadoId, String solicitudId);
+    long countByInvitadoIdAndEstado(Long invitadoId, String estado);
+    Optional<Boleta> findByIdAndInvitadoId(Long id, Long invitadoId);
+    List<Boleta> findTop20ByInvitadoIdOrderByIdDesc(Long invitadoId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Boleta b WHERE b.id = :id")

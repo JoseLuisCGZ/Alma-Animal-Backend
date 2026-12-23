@@ -35,6 +35,7 @@ public class SecurityConfig {
     private final boolean googlePrueba;
     private final boolean modoLocal;
     private final boolean webhookPrueba;
+    private final boolean pagosInvitadosPrueba;
     private static final String WEBHOOK_MP = "/api/v1/pagos/mercadopago/webhook";
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter,
@@ -45,6 +46,8 @@ public class SecurityConfig {
         this.origenesPermitidos = origenesPermitidos;
         this.modoLocal = entorno.acceptsProfiles(Profiles.of("local & !prod"));
         this.pedidosPrueba = pedidosPrueba && modoLocal;
+        this.pagosInvitadosPrueba = this.pedidosPrueba
+                && entorno.getProperty("app.payments.mercadopago.orders-local-enabled", Boolean.class, false);
         this.webhookPrueba = modoLocal
                 && entorno.getProperty("app.payments.mercadopago.orders-local-enabled", Boolean.class, false)
                 && entorno.getProperty("app.payments.mercadopago.webhook-local-enabled", Boolean.class, false);
@@ -80,7 +83,24 @@ public class SecurityConfig {
                     } else {
                         auth.requestMatchers(documentacion).denyAll();
                     }
-                    auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
+                    // La identidad invitada no otorga ROLE_CLIENTE. CSRF sigue activo.
+                    if (pedidosPrueba) {
+                        auth.requestMatchers(HttpMethod.POST, "/api/v1/invitados/iniciar", "/api/v1/invitados/reenviar",
+                                "/api/v1/invitados/confirmar", "/api/v1/invitados/salir").anonymous();
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/invitados/sesion").anonymous();
+                    }
+                    if (pagosInvitadosPrueba) {
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/invitados/pedidos",
+                                "/api/v1/invitados/pedidos/{id}", "/api/v1/invitados/pedidos/solicitud/{clave}",
+                                "/api/v1/invitados/pedidos/{id}/pago").anonymous();
+                        auth.requestMatchers(HttpMethod.POST, "/api/v1/invitados/pedidos",
+                                "/api/v1/invitados/pedidos/{id}/pago/iniciar",
+                                "/api/v1/invitados/pedidos/{id}/pago/sincronizar",
+                                "/api/v1/invitados/pedidos/{id}/pago/cancelar").anonymous();
+                    }
+                    auth.requestMatchers("/api/v1/invitados", "/api/v1/invitados/**").denyAll();
+                    auth
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/salir").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/sesion").authenticated()

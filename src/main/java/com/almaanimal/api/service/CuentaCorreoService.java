@@ -84,6 +84,22 @@ public class CuentaCorreoService {
             });
         } catch (RejectedExecutionException ex) { LOG.warn("Cola de correo ocupada; solicita un código nuevo más tarde"); }
     }
+    public void enviarCodigoInvitado(String direccion, String codigo) {
+        validarRegistro(direccion);
+        try {
+            cola.execute(() -> {
+                try {
+                    SimpleMailMessage mensaje = new SimpleMailMessage();
+                    mensaje.setFrom(desde); mensaje.setTo(direccion);
+                    mensaje.setSubject((local ? "[PRUEBA] " : "") + "Alma Animal - Verificacion de compra como invitado");
+                    mensaje.setText("Alma Animal\n\nTu codigo de compra como invitado es: " + codigo
+                            + "\n\nVence en 10 minutos. Escribelo solamente en la pagina de compra. "
+                            + "No lo compartas. Si no solicitaste esta compra, ignora el mensaje.");
+                    correo.getObject().send(mensaje);
+                } catch (RuntimeException ex) { LOG.warn("No se pudo enviar el codigo de invitado ({})", ex.getClass().getSimpleName()); }
+            });
+        } catch (RejectedExecutionException ex) { LOG.warn("Cola de correo ocupada; solicita otro codigo mas tarde"); }
+    }
     public void solicitar(String direccion) {
         if (!habilitado || !permitido(direccion)) return;
         try { cola.execute(() -> prepararYEnviar(normalizar(direccion))); }

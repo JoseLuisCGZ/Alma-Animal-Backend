@@ -16,6 +16,7 @@ public interface ProductoRepository
 
     boolean existsByCodigo(String codigo);
     boolean existsByCategoriaIdAndActivoTrue(Long categoriaId);
+    boolean existsByCategoriaId(Long categoriaId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Producto p WHERE p.id = :id")

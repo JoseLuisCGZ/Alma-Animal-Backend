@@ -67,9 +67,6 @@ public class BoletaService {
         if (!claveValida(request.solicitudId())) {
             throw new BusinessException("Clave de solicitud inválida", HttpStatus.BAD_REQUEST);
         }
-        LocalDateTime ahora = LocalDateTime.now(ZoneId.of("America/Santiago"));
-        String codigo = request.cupon() == null ? "" : request.cupon().trim().toUpperCase(Locale.ROOT);
-
         // Serializa las nuevas reservas de una misma cuenta, incluso en varias instancias.
         Usuario usuario = usuarioRepository.buscarCorreoParaVincular(correoUsuario)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -79,6 +76,25 @@ public class BoletaService {
             throw new BusinessException("La cuenta no está habilitada para comprar", HttpStatus.FORBIDDEN);
         }
 
+        return crearReserva(request, usuario, null);
+    }
+
+    // Invocado únicamente desde PedidoInvitadoService dentro de su transacción,
+    // tras validar y bloquear identidad y sesión. No recibe identificadores del navegador.
+    BoletaResponse crearInvitado(BoletaRequest request, InvitadoService.Identidad invitado) {
+        if (!claveValida(request.solicitudId())) {
+            throw new BusinessException("Clave de solicitud inválida", HttpStatus.BAD_REQUEST);
+        }
+        if (invitado == null || invitado.id() == null || invitado.correo() == null
+                || !invitado.correo().equals(CuentaCorreoService.normalizar(request.clienteCorreo()))) {
+            throw new BusinessException("Usa el correo verificado para comprar como invitado", HttpStatus.FORBIDDEN);
+        }
+        return crearReserva(request, null, invitado);
+    }
+
+    private BoletaResponse crearReserva(BoletaRequest request, Usuario usuario, InvitadoService.Identidad invitado) {
+        LocalDateTime ahora = LocalDateTime.now(ZoneId.of("America/Santiago"));
+        String codigo = request.cupon() == null ? "" : request.cupon().trim().toUpperCase(Locale.ROOT);
         if (request.items() == null || request.items().isEmpty()) {
             throw new BusinessException("El pedido debe contener productos",
                     HttpStatus.BAD_REQUEST);
@@ -110,7 +126,9 @@ public class BoletaService {
         // Se comprueba bajo el bloqueo de usuario, antes de consultar precios, cupones,
         // límites pendientes o stock. Un reintento de un pedido existente no reserva otra vez.
         String huella = huellaSolicitud(request, codigo, cantidades);
-        var previo = boletaRepository.findByUsuarioIdAndSolicitudId(usuario.getId(), request.solicitudId());
+        var previo = invitado == null
+                ? boletaRepository.findByUsuarioIdAndSolicitudId(usuario.getId(), request.solicitudId())
+                : boletaRepository.findByInvitadoIdAndSolicitudId(invitado.id(), request.solicitudId());
         if (previo.isPresent()) {
             Boleta existente = previo.get();
             if (!huella.equals(existente.getSolicitudHuella())) {
@@ -130,6 +148,9 @@ public class BoletaService {
                     boletaRepository.countByCuponAndEstadoNot(codigo, CANCELADO) >= cupon.getLimiteTotal()) {
                 throw new BusinessException("El cupón alcanzó su límite de usos", HttpStatus.CONFLICT);
             }
+            if (invitado != null && cupon.getLimiteCliente() != null) {
+                throw new BusinessException("Este cupón requiere una cuenta de cliente", HttpStatus.FORBIDDEN);
+            }
             if (cupon.getLimiteCliente() != null &&
                     boletaRepository.countByCuponAndUsuarioIdAndEstadoNot(codigo, usuario.getId(), CANCELADO) >= cupon.getLimiteCliente()) {
                 throw new BusinessException("Ya alcanzaste el límite de usos de este cupón", HttpStatus.CONFLICT);
@@ -137,16 +158,20 @@ public class BoletaService {
         }
         TarifaEnvioResponse tarifa = tarifaEnvioService.cotizar(request.envioRegion());
         // Incluye pagos en revisión: no se libera inventario por una expiración incierta.
-        if (boletaRepository.countByUsuarioIdAndEstado(usuario.getId(), PENDIENTE) >= MAX_PENDIENTES) {
+        if (invitado != null && boletaRepository.countByInvitadoIdAndEstado(invitado.id(), PENDIENTE) >= 1) {
+            throw new BusinessException("Ya tienes una reserva pendiente. Recupera tu pedido antes de crear otro.", HttpStatus.CONFLICT);
+        }
+        if (invitado == null && boletaRepository.countByUsuarioIdAndEstado(usuario.getId(), PENDIENTE) >= MAX_PENDIENTES) {
             throw new BusinessException("Tienes tres o más pedidos pendientes. Revisa Mis pedidos antes de crear otro.",
                     HttpStatus.CONFLICT);
         }
         Boleta boleta = new Boleta();
         boleta.setUsuario(usuario);
+        boleta.setInvitadoId(invitado == null ? null : invitado.id());
         boleta.setSolicitudId(request.solicitudId());
         boleta.setSolicitudHuella(huella);
         boleta.setClienteNombre(request.clienteNombre().trim());
-        boleta.setClienteCorreo(request.clienteCorreo().trim());
+        boleta.setClienteCorreo(invitado == null ? request.clienteCorreo().trim() : invitado.correo());
         boleta.setClienteTelefono(request.clienteTelefono());
         boleta.setEnvioRegion(tarifa.regionNombre());
         boleta.setEnvioComuna(request.envioComuna());
@@ -246,6 +271,26 @@ public class BoletaService {
             throw new BusinessException("La cuenta no está habilitada para comprar", HttpStatus.FORBIDDEN);
         }
         return boletaRepository.findByUsuarioIdAndSolicitudId(usuario.getId(), clave)
+                .map(BoletaResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException("No se encontró un pedido para esta solicitud"));
+    }
+
+    BoletaResponse obtenerInvitado(Long id, InvitadoService.Identidad invitado) {
+        return boletaRepository.findByIdAndInvitadoId(id, invitado.id())
+                .map(BoletaResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado"));
+    }
+
+    List<BoletaResponse> listarInvitado(InvitadoService.Identidad invitado) {
+        return boletaRepository.findTop20ByInvitadoIdOrderByIdDesc(invitado.id())
+                .stream().map(BoletaResponse::from).toList();
+    }
+
+    BoletaResponse recuperarSolicitudInvitado(String clave, InvitadoService.Identidad invitado) {
+        if (!claveValida(clave)) {
+            throw new BusinessException("Clave de solicitud inválida", HttpStatus.BAD_REQUEST);
+        }
+        return boletaRepository.findByInvitadoIdAndSolicitudId(invitado.id(), clave)
                 .map(BoletaResponse::from)
                 .orElseThrow(() -> new ResourceNotFoundException("No se encontró un pedido para esta solicitud"));
     }

@@ -5,6 +5,9 @@ import com.almaanimal.api.exception.ResourceNotFoundException;
 import com.almaanimal.api.model.Boleta;
 import com.almaanimal.api.repository.BoletaRepository;
 import com.almaanimal.api.service.BoletaService;
+import com.almaanimal.api.service.InvitadoService;
+import java.util.Objects;
+import java.util.function.Supplier;
 import com.almaanimal.api.security.IdentidadSesion;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -35,16 +38,30 @@ public class PagoPedidoService {
     }
     private Boleta propio(Long id, String correo) {
         Boleta b = pedidos.buscarParaCambiarEstado(id).orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado"));
-        if (b.getUsuario() == null || !b.getUsuario().getCorreo().equalsIgnoreCase(correo))
+        if (b.getInvitadoId() != null || b.getUsuario() == null || !b.getUsuario().getCorreo().equalsIgnoreCase(correo))
             throw new ResourceNotFoundException("Pedido no encontrado");
         IdentidadSesion.comprobar(b.getUsuario());
         return b;
     }
+    private Boleta propioInvitado(Long id, String token, InvitadoService invitados) {
+        var identidad = invitados.bloquearSesion(token);
+        Boleta b = pedidos.buscarParaCambiarEstado(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado"));
+        if (b.getUsuario() != null || identidad.id() == null || !Objects.equals(b.getInvitadoId(), identidad.id()))
+            throw new ResourceNotFoundException("Pedido no encontrado");
+        return b;
+    }
     public Vista iniciar(Long id, String correo) {
+        return iniciarAutorizado(id, () -> propio(id, correo));
+    }
+    public Vista iniciarInvitado(Long id, String token, InvitadoService invitados) {
+        return iniciarAutorizado(id, () -> propioInvitado(id, token, invitados));
+    }
+    private Vista iniciarAutorizado(Long id, Supplier<Boleta> autorizado) {
         api.verificarConfiguracion();
         // Primero confirmar en MySQL el intento único. Si falla la red después, no se pierde la clave.
         boolean nuevo = Boolean.TRUE.equals(tx.execute(t -> {
-            Boleta b = propio(id, correo);
+            Boleta b = autorizado.get();
             if (pagos.existsById(id)) return false;
             if (!PENDIENTE.equals(b.getEstado()) || b.getFechaExpiracion() == null ||
                     !b.getFechaExpiracion().isAfter(LocalDateTime.now(ZoneId.of("America/Santiago"))))
@@ -58,21 +75,34 @@ public class PagoPedidoService {
             pagos.saveAndFlush(p);
             return true;
         }));
-        return ejecutar(id, correo, nuevo, false, true);
+        return ejecutar(id, autorizado, nuevo, false, true);
     }
     public Vista estado(Long id, String correo) {
+        return estadoAutorizado(id, () -> propio(id, correo));
+    }
+    public Vista estadoInvitado(Long id, String token, InvitadoService invitados) {
+        return estadoAutorizado(id, () -> propioInvitado(id, token, invitados));
+    }
+    private Vista estadoAutorizado(Long id, Supplier<Boleta> autorizado) {
         return tx.execute(t -> {
-            Boleta b = propio(id, correo);
+            Boleta b = autorizado.get();
             return pagos.findById(id).map(p -> vista(b, p)).orElse(null);
         });
     }
-    public Vista sincronizar(Long id, String correo) { return ejecutar(id, correo, false, false, false); }
-    public Vista cancelar(Long id, String correo) { return ejecutar(id, correo, false, true, false); }
-    private Vista ejecutar(Long id, String correo, boolean nuevo, boolean cancelar, boolean iniciar) {
+    public Vista sincronizar(Long id, String correo) { return ejecutar(id, () -> propio(id, correo), false, false, false); }
+    public Vista cancelar(Long id, String correo) { return ejecutar(id, () -> propio(id, correo), false, true, false); }
+    public Vista sincronizarInvitado(Long id, String token, InvitadoService invitados) {
+        return ejecutar(id, () -> propioInvitado(id, token, invitados), false, false, false);
+    }
+    public Vista cancelarInvitado(Long id, String token, InvitadoService invitados) {
+        return ejecutar(id, () -> propioInvitado(id, token, invitados), false, true, false);
+    }
+    private Vista ejecutar(Long id, Supplier<Boleta> autorizado, boolean nuevo, boolean cancelar, boolean iniciar) {
         api.verificarConfiguracion();
         return tx.execute(t -> {
+            // Revalidar titular y sesión en cada transacción, también tras iniciar el pago.
             // El mismo bloqueo que usa la expiración y la cancelación administrativa.
-            Boleta b = propio(id, correo);
+            Boleta b = autorizado.get();
             PagoPedido p = pagos.findById(id).orElseThrow(() -> conflicto("Inicia primero el pago del pedido."));
             if ("Cancelado".equals(b.getEstado())) return vista(b, p);
             // La reserva puede vencer entre las dos transacciones de iniciar().

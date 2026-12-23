@@ -38,13 +38,21 @@ public class GoogleAuthController {
         this.passwordEncoder = passwordEncoder;
     }
     @PostMapping @Transactional
-    @Operation(summary = "Iniciar sesión o vincular Google con contraseña (solo Cliente)")
+    @Operation(summary = "Iniciar sesión, registrar o vincular Google con contraseña (solo Cliente)")
     public AuthResponse iniciarSesion(@Valid @RequestBody GoogleLoginRequest request) {
         var identidad = googleTokenService.verificar(request.credential());
         Usuario usuario = usuarioRepository.findByGoogleSub(identidad.sub()).orElse(null);
         if (usuario == null) {
-            usuario = usuarioRepository.buscarCorreoParaVincular(identidad.correo())
-                    .orElseThrow(() -> new BusinessException("No existe una cuenta con este correo. Completa tu registro.", HttpStatus.NOT_FOUND));
+            usuario = usuarioRepository.buscarCorreoParaVincular(identidad.correo()).orElse(null);
+            if (usuario == null) {
+                if (!identidad.perfilCompleto()) {
+                    throw new BusinessException("No existe una cuenta con este correo. Completa tu registro.", HttpStatus.NOT_FOUND);
+                }
+                // Solo nombres de la identidad verificada en el servidor. La creación conserva
+                // las verificaciones de unicidad y genera una sesión Cliente, nunca de equipo.
+                return googleRegistroService.registrar(new GoogleRegistroRequest(request.credential(),
+                        identidad.nombre().trim(), identidad.apellidos().trim()));
+            }
             verificarAcceso(usuario);
             if (usuario.getGoogleSub() != null && !identidad.sub().equals(usuario.getGoogleSub())) {
                 throw new BusinessException("La cuenta ya está vinculada a otra identidad de Google. Contacta con soporte.", HttpStatus.FORBIDDEN);

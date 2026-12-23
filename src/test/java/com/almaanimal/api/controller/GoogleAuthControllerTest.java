@@ -23,6 +23,7 @@ class GoogleAuthControllerTest {
     private JwtService jwt;
     private PasswordEncoder encoder;
     private GoogleAuthController controlador;
+    private GoogleRegistroService registro;
     private final GoogleLoginRequest solicitud = new GoogleLoginRequest("token-de-prueba");
 
     @BeforeEach void preparar() {
@@ -30,7 +31,8 @@ class GoogleAuthControllerTest {
         usuarios = mock(UsuarioRepository.class);
         jwt = mock(JwtService.class);
         encoder = mock(PasswordEncoder.class);
-        controlador = new GoogleAuthController(google, mock(GoogleRegistroService.class), usuarios, jwt, encoder);
+        registro = mock(GoogleRegistroService.class);
+        controlador = new GoogleAuthController(google, registro, usuarios, jwt, encoder);
         when(google.verificar("token-de-prueba")).thenReturn(new GoogleTokenService.Identidad("sub-demo", "demo@example.com"));
     }
 
@@ -76,6 +78,23 @@ class GoogleAuthControllerTest {
         assertNull(u.getGoogleSub());
         verify(usuarios, never()).saveAndFlush(any());
         verifyNoInteractions(jwt, encoder);
+    }
+    @Test void correoNuevoConPerfilVerificadoCreaCuentaAutomaticamente() {
+        when(google.verificar("token-de-prueba")).thenReturn(new GoogleTokenService.Identidad("sub-demo", "demo@example.com", " Ana ", " Pérez "));
+        when(usuarios.findByGoogleSub("sub-demo")).thenReturn(Optional.empty());
+        when(usuarios.buscarCorreoParaVincular("demo@example.com")).thenReturn(Optional.empty());
+        var solicitudRegistro = new com.almaanimal.api.dto.GoogleRegistroRequest("token-de-prueba", "Ana", "Pérez");
+        var respuesta = new com.almaanimal.api.dto.AuthResponse("jwt-demo", null);
+        when(registro.registrar(solicitudRegistro)).thenReturn(respuesta);
+        assertSame(respuesta, controlador.iniciarSesion(solicitud));
+        verify(registro).registrar(solicitudRegistro);
+        verifyNoInteractions(encoder);
+    }
+    @Test void perfilCompletoNoVinculaCuentaExistenteSinClave() {
+        clienteSinVinculo();
+        when(google.verificar("token-de-prueba")).thenReturn(new GoogleTokenService.Identidad("sub-demo", "demo@example.com", "Ana", "Pérez"));
+        assertThrows(BusinessException.class, () -> controlador.iniciarSesion(solicitud));
+        verifyNoInteractions(registro, jwt);
     }
     @Test void correoNuevoNoCreaCuentaSinRegistro() {
         when(usuarios.findByGoogleSub("sub-demo")).thenReturn(Optional.empty());
