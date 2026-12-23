@@ -27,9 +27,20 @@ public record ProductoResponse(
         String material,
         String tamanio,
         String color,
-        java.util.List<com.almaanimal.api.model.Caracteristicas.Valor> caracteristicas
+        java.util.List<com.almaanimal.api.model.Caracteristicas.Valor> caracteristicas,
+        com.almaanimal.api.model.VariantesBorrador.Config variantesBorrador
 
 ) {
+    public ProductoResponse(String id, String codigo, String nombre, String descripcion,
+            BigDecimal precio, BigDecimal precioAnterior, String descuento, Integer stock,
+            Integer stockCritico, String imagen, String categoria, String proposito,
+            String ingredientes, String modoUso, String advertencia, Integer contenidoMl,
+            boolean activo, boolean destacado, String tipoProducto, String material, String tamanio, String color,
+            java.util.List<com.almaanimal.api.model.Caracteristicas.Valor> caracteristicas) {
+        this(id, codigo, nombre, descripcion, precio, precioAnterior, descuento, stock, stockCritico, imagen,
+                categoria, proposito, ingredientes, modoUso, advertencia, contenidoMl, activo, destacado,
+                tipoProducto, material, tamanio, color, caracteristicas, com.almaanimal.api.model.VariantesBorrador.vacio());
+    }
     public ProductoResponse(String id, String codigo, String nombre, String descripcion,
             BigDecimal precio, BigDecimal precioAnterior, String descuento, Integer stock,
             Integer stockCritico, String imagen, String categoria, String proposito,
@@ -74,7 +85,8 @@ public record ProductoResponse(
                 p.getMaterial(),
                 p.getTamanio(),
                 p.getColor(),
-                p.getCaracteristicas()
+                p.getCaracteristicas(),
+                p.getVariantesBorrador()
         );
     }
 }

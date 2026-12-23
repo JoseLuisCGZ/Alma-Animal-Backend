@@ -101,7 +101,8 @@ public class BoletaService {
         }
 
         // Agrupa duplicados y adquiere bloqueos en orden estable.
-        Map<String, Long> cantidades = new TreeMap<>();
+        Map<String, Long> cantidades = new TreeMap<>(Comparator.comparing(BoletaService::idProductoDeLinea).thenComparing(Comparator.naturalOrder()));
+        Map<String, Long> cantidadesProducto = new TreeMap<>();
         long unidades = 0;
         if (request.items().size() > 100) {
             throw new BusinessException("Demasiadas líneas en el pedido", HttpStatus.BAD_REQUEST);
@@ -116,7 +117,13 @@ public class BoletaService {
             // Los identificadores se generan como slugs ASCII en minúsculas.
             // Evita que distintas mayúsculas eludan el límite o el orden de bloqueo.
             String idProducto = item.productoId().toLowerCase(Locale.ROOT);
-            long acumulado = cantidades.merge(idProducto, item.cantidad().longValue(), Long::sum);
+            String varianteId = item.varianteId();
+            if (varianteId != null && !varianteId.matches("[0-9a-f]{64}")) {
+                throw new BusinessException("Identificador de variante inválido", HttpStatus.BAD_REQUEST);
+            }
+            String claveLinea = varianteId == null ? idProducto : idProducto + "|" + varianteId;
+            cantidades.merge(claveLinea, item.cantidad().longValue(), Long::sum);
+            long acumulado = cantidadesProducto.merge(idProducto, item.cantidad().longValue(), Long::sum);
             unidades += item.cantidad();
             if (acumulado > MAX_POR_PRODUCTO || unidades > MAX_UNIDADES) {
                 throw new BusinessException("Máximo 50 unidades por producto y 100 por pedido", HttpStatus.BAD_REQUEST);
@@ -181,17 +188,21 @@ public class BoletaService {
         BigDecimal subtotal = BigDecimal.ZERO;
         for (Map.Entry<String, Long> entrada : cantidades.entrySet()) {
             int cantidad = entrada.getValue().intValue();
-            Producto producto = productoRepository.buscarParaActualizarStock(entrada.getKey())
+            String idProducto = idProductoDeLinea(entrada.getKey());
+            String varianteId = idVarianteDeLinea(entrada.getKey());
+            Producto producto = productoRepository.buscarParaActualizarStock(idProducto)
                     .orElseThrow(() -> new ResourceNotFoundException(
-                            "Producto no encontrado: " + entrada.getKey()));
+                            "Producto no encontrado: " + idProducto));
             if (!producto.isActivo()) {
                 throw new BusinessException("Producto no disponible", HttpStatus.CONFLICT);
             }
-            if (producto.getStock() < cantidad) {
-                throw new BusinessException("Stock insuficiente para " + producto.getNombre(),
-                        HttpStatus.CONFLICT);
-            }
+            var variante = InventarioVariantes.comprobar(producto, varianteId, cantidad);
             DetalleBoleta detalle = new DetalleBoleta();
+            if (variante != null) {
+                detalle.setVarianteId(varianteId);
+                detalle.setVarianteColor(variante.color());
+                detalle.setVarianteTalla(variante.talla());
+            }
             detalle.setProducto(producto);
             detalle.setCantidad(cantidad);
             detalle.setPrecioUnitario(producto.getPrecio());
@@ -219,7 +230,7 @@ public class BoletaService {
         // Se han validado todos los importes y límites; los productos siguen bloqueados.
         for (DetalleBoleta detalle : boleta.getDetalles()) {
             Producto producto = detalle.getProducto();
-            producto.setStock(producto.getStock() - detalle.getCantidad());
+            InventarioVariantes.reservar(producto, detalle.getVarianteId(), detalle.getCantidad());
         }
         boleta.setCostoEnvio(tarifa.costo());
         boleta.setTotal(total);
@@ -232,7 +243,16 @@ public class BoletaService {
         return clave != null && clave.matches("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
     }
 
-    // Formato v1: campos delimitados por longitud; cantidades agregadas y ordenadas.
+    private static String idProductoDeLinea(String clave) {
+        int separador = clave.indexOf('|');
+        return separador < 0 ? clave : clave.substring(0, separador);
+    }
+    private static String idVarianteDeLinea(String clave) {
+        int separador = clave.indexOf('|');
+        return separador < 0 ? null : clave.substring(separador + 1);
+    }
+
+    // Formato v1: conserva las huellas antiguas sin variantes; incluye la variante en la clave de línea.
     // No incluye precios del cliente ni valores mutables como stock o tarifa actual.
     private static void campoHuella(StringBuilder texto, String valor) {
         if (valor == null) texto.append("-1:");
@@ -389,11 +409,7 @@ public class BoletaService {
             String id = detalle.getProducto().getId();
             Producto producto = productoRepository.buscarParaActualizarStock(id)
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + id));
-            long nuevoStock = (long) producto.getStock() + detalle.getCantidad();
-            if (nuevoStock > Integer.MAX_VALUE) {
-                throw new BusinessException("No se puede reponer el stock", HttpStatus.CONFLICT);
-            }
-            producto.setStock((int) nuevoStock);
+            InventarioVariantes.reponer(producto, detalle.getVarianteId(), detalle.getCantidad());
         }
     }
 }

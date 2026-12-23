@@ -17,6 +17,12 @@ public class Producto {
         this.caracteristicasJson = Caracteristicas.escribir(datos);
     }
 
+    @Column(name = "variantes_borrador", columnDefinition = "TEXT")
+    private String variantesBorradorJson;
+
+    public VariantesBorrador.Config getVariantesBorrador() { return VariantesBorrador.leer(variantesBorradorJson); }
+    public void setVariantesBorrador(VariantesBorrador.Config config) { this.variantesBorradorJson = VariantesBorrador.escribir(config); }
+
     @Id
     @Column(length = 100)
     private String id;

@@ -25,6 +25,20 @@ public class DetalleBoleta {
     @Column(name = "precio_unitario", nullable = false, precision = 12, scale = 2)
     private BigDecimal precioUnitario;
 
+    @Column(name = "variante_id", length = 64)
+    private String varianteId;
+    @Column(name = "variante_color", length = 40)
+    private String varianteColor;
+    @Column(name = "variante_talla", length = 30)
+    private String varianteTalla;
+
+    public String getVarianteId() { return varianteId; }
+    public void setVarianteId(String varianteId) { this.varianteId = varianteId; }
+    public String getVarianteColor() { return varianteColor; }
+    public void setVarianteColor(String varianteColor) { this.varianteColor = varianteColor; }
+    public String getVarianteTalla() { return varianteTalla; }
+    public void setVarianteTalla(String varianteTalla) { this.varianteTalla = varianteTalla; }
+
     public Long getId() { return id; }
 
     public void setId(Long id) { this.id = id; }

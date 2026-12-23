@@ -86,6 +86,42 @@ class BoletaServiceTest {
     private void prepararPedido(Boleta b) {
         when(boletaRepository.buscarParaCambiarEstado(9L)).thenReturn(Optional.of(b));
     }
+    private Producto productoConVariantes() {
+        Producto p = producto(7); p.setTipoProducto("ACCESORIO");
+        p.setVariantesBorrador(VariantesBorrador.validar(new VariantesBorrador.Config(true,false,
+                List.of(new VariantesBorrador.Color("Azul","#345678"),new VariantesBorrador.Color("Negro","#222222")), List.of(),
+                List.of(new VariantesBorrador.Item("Azul","",5,true),new VariantesBorrador.Item("Negro","",2,true)))));
+        return p;
+    }
+    @Test void reservaDosColoresYConservaDetalle() {
+        prepararUsuario(); prepararTarifa(); Producto p=productoConVariantes(); prepararProducto(p); prepararGuardado();
+        String azul=InventarioVariantes.id("Azul",""), negro=InventarioVariantes.id("Negro","");
+        var r=servicio.crear(solicitud(List.of(new ItemRequest(p.getId(),2,azul),new ItemRequest(p.getId(),1,negro)),null),CORREO);
+        assertEquals(4,p.getStock()); assertEquals(2,r.detalles().size());
+        assertTrue(r.detalles().stream().anyMatch(d->azul.equals(d.varianteId())&&"Azul".equals(d.varianteColor())&&d.cantidad()==2));
+        assertTrue(r.detalles().stream().anyMatch(d->negro.equals(d.varianteId())&&"Negro".equals(d.varianteColor())&&d.cantidad()==1));
+    }
+    @Test void invitadoReservaVarianteConMismaLogica() {
+        prepararTarifa(); Producto p=productoConVariantes(); prepararProducto(p); prepararGuardado();
+        String negro=InventarioVariantes.id("Negro","");
+        var r=servicio.crearInvitado(solicitud(List.of(new ItemRequest(p.getId(),2,negro)),null),new InvitadoService.Identidad(27L,CORREO));
+        assertEquals(5,p.getStock()); assertEquals(negro,r.detalles().getFirst().varianteId());
+        verifyNoInteractions(usuarioRepository);
+    }
+    @Test void noReservaVarianteAgotadaAunqueHayaOtrasUnidades() {
+        prepararUsuario(); prepararTarifa(); Producto p=productoConVariantes(); prepararProducto(p);
+        assertThrows(BusinessException.class,()->servicio.crear(solicitud(List.of(new ItemRequest(p.getId(),3,InventarioVariantes.id("Negro",""))),null),CORREO));
+        assertEquals(7,p.getStock()); verify(boletaRepository,never()).save(any());
+    }
+    @Test void mismaClaveNoPermiteCambiarColor() {
+        String azul=InventarioVariantes.id("Azul",""), negro=InventarioVariantes.id("Negro","");
+        var r=solicitud(List.of(new ItemRequest("floral-prueba",1,negro)),null);
+        Boleta existente=new Boleta(); existente.setId(42L); existente.setInvitadoId(27L);
+        existente.setSolicitudHuella(BoletaService.huellaSolicitud(r,"",java.util.Map.of("floral-prueba|"+azul,1L)));
+        when(boletaRepository.findByInvitadoIdAndSolicitudId(27L,CLAVE)).thenReturn(Optional.of(existente));
+        assertThrows(BusinessException.class,()->servicio.crearInvitado(r,new InvitadoService.Identidad(27L,CORREO)));
+        verifyNoInteractions(productoRepository,usuarioRepository,descuentoRepository,tarifaEnvioService);
+    }
     @Test void creaPendienteYReservaStock() {
         prepararUsuario(); prepararTarifa(); Producto p = producto(5); prepararProducto(p); prepararGuardado();
         BoletaResponse r = servicio.crear(solicitud(2), CORREO);

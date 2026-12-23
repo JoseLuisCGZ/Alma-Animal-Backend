@@ -96,7 +96,10 @@ public class CorreoCompraLocal {
         StringBuilder t = new StringBuilder("Alma Animal\n\nGracias por tu compra de prueba.\n");
         t.append("Hemos verificado el pago del pedido #").append(p.id()).append(".\n\nProductos:\n");
         for (var d : p.detalles()) {
-            t.append(d.productoNombre()).append(" x ").append(d.cantidad()).append(" — ")
+            t.append(d.productoNombre());
+            if (d.varianteColor() != null && !d.varianteColor().isBlank()) t.append(" · Color: ").append(d.varianteColor());
+            if (d.varianteTalla() != null && !d.varianteTalla().isBlank()) t.append(" · Talla: ").append(d.varianteTalla());
+            t.append(" x ").append(d.cantidad()).append(" — ")
                     .append(clp(d.subtotal())).append('\n');
         }
         t.append("\nSubtotal: ").append(clp(p.subtotal()))

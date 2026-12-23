@@ -15,6 +15,7 @@ import com.almaanimal.api.exception.BusinessException;
 import com.almaanimal.api.exception.ResourceNotFoundException;
 import com.almaanimal.api.model.Categoria;
 import com.almaanimal.api.model.Producto;
+import com.almaanimal.api.model.VariantesBorrador;
 import com.almaanimal.api.repository.CategoriaRepository;
 import com.almaanimal.api.repository.ProductoRepository;
 
@@ -193,6 +194,8 @@ public class ProductoService {
             );
         }
 
+        var variantes = validarBorradorVariantes(producto, r, visible);
+
         var esquema = com.almaanimal.api.model.Caracteristicas.definiciones(
                 categoriaRepository.caracteristicasActualesParaProducto(categoria.getId()).orElse("[]"));
         boolean mismaCategoria = producto.getCategoria() != null && Objects.equals(producto.getCategoria().getId(), categoria.getId());
@@ -209,7 +212,8 @@ public class ProductoService {
         producto.setPrecio(r.precio());
         producto.setPrecioAnterior(r.precioAnterior());
         producto.setDescuento(r.descuento());
-        producto.setStock(r.stock());
+        producto.setVariantesBorrador(variantes);
+        producto.setStock(VariantesBorrador.configurado(variantes) ? VariantesBorrador.stockDisponible(variantes) : r.stock());
 
         if (r.stockCritico() != null) {
             producto.setStockCritico(r.stockCritico());
@@ -240,6 +244,26 @@ public class ProductoService {
         if (!producto.isActivo()) {
             producto.setDestacado(false);
         }
+    }
+
+    private VariantesBorrador.Config validarBorradorVariantes(Producto producto, ProductoRequest r, boolean visible) {
+        var anterior = producto.getVariantesBorrador();
+        var nueva = r.variantesBorrador() == null ? anterior : VariantesBorrador.validar(r.variantesBorrador());
+        if (!VariantesBorrador.configurado(nueva)) return nueva;
+        if (!"ACCESORIO".equals(r.tipoProducto())) {
+            throw new BusinessException("Los preparados florales no admiten variantes en este bloque.", HttpStatus.BAD_REQUEST);
+        }
+        if (visible || (producto.getCategoria() != null && producto.isActivo())) {
+            throw new BusinessException("Desactiva el producto antes de configurar variantes. Las ventas con variantes aún no están habilitadas.", HttpStatus.CONFLICT);
+        }
+        if (!VariantesBorrador.configurado(anterior) && producto.getCategoria() != null
+                && productoRepository.referenciaPedidoParaCambioTipo(producto.getId()).isPresent()) {
+            throw new BusinessException("El producto tiene historial de pedidos. Crea un producto nuevo para configurar variantes.", HttpStatus.CONFLICT);
+        }
+        if (r.stock() == null || r.stock() != VariantesBorrador.stockDisponible(nueva)) {
+            throw new BusinessException("El stock debe coincidir con la suma de las combinaciones habilitadas.", HttpStatus.BAD_REQUEST);
+        }
+        return nueva;
     }
 
     private static String opcional(String valor) {
